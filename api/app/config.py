@@ -18,7 +18,7 @@ class Settings(BaseSettings):
 class TransferRules:
     """Business rules, the same everywhere.
 
-    db/schema.sql checks the limits and minimum fee too, so change both together.
+    db/schema.sql checks the limits and the full fee rule too, so change both together.
     """
 
     currency: str = "USD"
