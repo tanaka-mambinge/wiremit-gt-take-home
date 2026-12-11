@@ -9,6 +9,8 @@ import 'package:http/testing.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:wiremit_transfers/api.dart';
 import 'package:wiremit_transfers/main.dart';
+import 'package:wiremit_transfers/people.dart';
+import 'package:wiremit_transfers/send.dart';
 import 'package:wiremit_transfers/transfers.dart';
 import 'package:wiremit_transfers/ui.dart';
 
@@ -77,6 +79,166 @@ void _phoneSize(WidgetTester tester, Size size) {
 }
 
 void main() {
+  testWidgets('account cards pulse until reduced motion is requested', (
+    tester,
+  ) async {
+    final accounts = Completer<http.Response>();
+    final retry = Completer<http.Response>();
+    var calls = 0;
+    final client = MockClient(
+      (_) => calls++ == 0 ? accounts.future : retry.future,
+    );
+    await _loadFonts(tester);
+    await tester.pumpWidget(WiremitApp(client: client));
+
+    final cards = find.byType(Surface);
+    expect(cards, findsNWidgets(2));
+    final firstCard = tester.getRect(cards.first);
+    final pulse = find.descendant(
+      of: find.byType(SkeletonBlock).first,
+      matching: find.byType(FadeTransition),
+    );
+    double opacity() => tester.widget<FadeTransition>(pulse).opacity.value;
+    final start = opacity();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(opacity(), isNot(start));
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpAndSettle();
+    final still = opacity();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(opacity(), still);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    accounts.complete(_reply({'detail': 'Accounts unavailable'}, 503));
+    await tester.pumpAndSettle();
+    expect(find.byType(Skeleton), findsNothing);
+    expect(find.text('Accounts unavailable'), findsOneWidget);
+    await _tap(tester, 'Try again');
+    expect(find.byType(Skeleton), findsNothing);
+    retry.complete(_reply([_customer, _otherCustomer]));
+    await tester.pumpAndSettle();
+    expect(find.text('Sam'), findsOneWidget);
+    expect(tester.getRect(cards.first), firstCard);
+  });
+
+  testWidgets('home, transfers and people keep their first-load structure', (
+    tester,
+  ) async {
+    _phoneSize(tester, const Size(390, 844));
+    final people = Completer<http.Response>();
+    final transfers = Completer<http.Response>();
+    final client = MockClient(
+      (request) => switch (request.url.path) {
+        '/customers' => Future.value(_reply([_customer, _otherCustomer])),
+        '/customers/27/recipients' => people.future,
+        '/customers/27/transfers' => transfers.future,
+        _ => throw StateError('Unexpected request: ${request.url.path}'),
+      },
+    );
+    await _loadFonts(tester);
+    await tester.pumpWidget(WiremitApp(client: client));
+    await tester.pumpAndSettle();
+
+    Future<void> tapTab(String label) async {
+      await tester.tap(find.text(label).last);
+      await tester.pump();
+    }
+
+    await tapTab('Sam');
+    expect(find.byType(TransferListSkeleton), findsOneWidget);
+    final recent = tester.getTopLeft(find.text('Recent'));
+    await tapTab('Transfers');
+    final filter = tester.getRect(find.byType(StatusFilterSkeleton));
+    expect(find.byType(TransferListSkeleton), findsOneWidget);
+    await tapTab('People');
+    expect(find.byType(RecipientListSkeleton), findsOneWidget);
+    final search = tester.getRect(find.byType(Surface).first);
+    people.complete(_reply([_recipient, _otherRecipient]));
+    await tester.pumpAndSettle();
+    expect(find.byType(Skeleton), findsNothing);
+    expect(tester.getRect(find.byType(TextField)), search);
+
+    await tapTab('Home');
+    expect(find.text('Chipo'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Recent')), recent);
+    await tapTab('Transfers');
+    transfers.complete(_reply([_transfer('PENDING')]));
+    await tester.pumpAndSettle();
+    expect(find.byType(Skeleton), findsNothing);
+    expect(find.text('Chipo Dube'), findsOneWidget);
+    expect(tester.getRect(find.byType(StatusFilter)), filter);
+  });
+
+  testWidgets(
+    'recipient selection, amount and receipt have shaped placeholders',
+    (tester) async {
+      _phoneSize(tester, const Size(390, 844));
+      final people = Completer<http.Response>();
+      final limits = Completer<http.Response>();
+      final transfer = Completer<http.Response>();
+      final client = MockClient(
+        (request) => switch (request.url.path) {
+          '/customers/27/recipients' => people.future,
+          '/transfer-limits' => limits.future,
+          '/transfers/51' => transfer.future,
+          _ => throw StateError('Unexpected request: ${request.url.path}'),
+        },
+      );
+      final api = TransfersApi(client);
+      final customer = Person.fromJson(_customer);
+      await _loadFonts(tester);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: appTheme(),
+          home: SendScreen(api: api, customer: customer),
+        ),
+      );
+      expect(find.byType(RecipientListSkeleton), findsOneWidget);
+      final search = tester.getRect(find.byType(Surface).first);
+      people.complete(_reply([_recipient]));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.byType(TextField)), search);
+
+      await tester.tap(find.text('Chipo Dube'));
+      await tester.pump();
+      expect(find.byType(Skeleton), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+      final costRule = tester.getTopLeft(find.byType(DashedRule));
+      limits.complete(
+        _reply({
+          'currency': 'USD',
+          'minimumAmount': '10.00',
+          'maximumAmount': '1000.00',
+        }),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(Skeleton), findsNothing);
+      expect(find.byType(TextField), findsOneWidget);
+      expect(tester.getTopLeft(find.byType(DashedRule)), costRule);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: appTheme(),
+          home: TransferDetail(
+            api: api,
+            id: 51,
+            customer: customer,
+            person: Person.fromJson(_recipient),
+          ),
+        ),
+      );
+      expect(find.byType(Skeleton), findsOneWidget);
+      final receiptRule = tester.getTopLeft(find.byType(DashedRule).first);
+      transfer.complete(_reply(_transfer('PENDING')));
+      await tester.pumpAndSettle();
+      expect(find.byType(Skeleton), findsNothing);
+      expect(find.text('Cancel transfer'), findsOneWidget);
+      expect(tester.getTopLeft(find.byType(DashedRule).first), receiptRule);
+    },
+  );
+
   testWidgets('each receipt status shows the matching filter icon', (
     tester,
   ) async {
@@ -492,7 +654,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Chipo Dube'), findsOneWidget);
     expect(find.text("Couldn't refresh"), findsOneWidget);
-    expect(find.byType(Loading), findsNothing);
+    expect(find.byType(Skeleton), findsNothing);
 
     savedPeople = [_otherRecipient];
     await _tap(tester, 'Retry');
@@ -525,11 +687,11 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Switch account'));
     await tester.pumpAndSettle();
     expect(accountCalls, 2);
-    await _tap(tester, 'Ropa');
+    await tester.tap(find.text('Ropa'));
     peopleReply.complete(_reply([_recipient]));
-    await tester.pumpAndSettle();
+    await tester.pump();
     expect(find.text('Hi, Ropa'), findsOneWidget);
-    expect(find.byType(Loading), findsOneWidget);
+    expect(find.byType(Skeleton), findsWidgets);
     expect(find.text('Chipo'), findsNothing);
     expect(find.text('Farai'), findsNothing);
     otherPeopleReply.complete(_reply([]));
@@ -580,7 +742,7 @@ void main() {
     await _tap(tester, 'Chipo Dube');
     expect(detailCalls, 2);
     expect(find.text('Pending'), findsOneWidget);
-    expect(find.byType(Loading), findsNothing);
+    expect(find.byType(Skeleton), findsNothing);
 
     await _tap(tester, 'Cancel transfer');
     await _tap(tester, 'Yes, cancel transfer');

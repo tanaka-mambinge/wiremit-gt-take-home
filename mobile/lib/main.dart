@@ -121,29 +121,13 @@ class _Welcome extends StatelessWidget {
               data: api.customers.data,
               error: api.customers.error,
               refresh: api.customers.refresh,
-              builder: (people, warning) => Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 12,
-                children: [
-                  ?warning,
-                  if (people.isEmpty)
-                    const BlankCard('No sample accounts are available.'),
-                  for (var i = 0; i < people.length; i += 2)
-                    IntrinsicHeight(
-                      child: Row(
-                        spacing: 12,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (var j = i; j < i + 2; j++)
-                            Expanded(
-                              child: j < people.length
-                                  ? _AccountCard(people[j], onChoose)
-                                  : const SizedBox.shrink(),
-                            ),
-                        ],
-                      ),
-                    ),
-                ],
+              skeleton: Skeleton(
+                child: _accountCards(2, (_) => const _AccountCard()),
+              ),
+              builder: (people, warning) => _accountCards(
+                people.length,
+                (i) => _AccountCard(person: people[i], onChoose: onChoose),
+                warning: warning,
               ),
             ),
           ),
@@ -151,19 +135,46 @@ class _Welcome extends StatelessWidget {
       ],
     ),
   );
+
+  Widget _accountCards(
+    int count,
+    Widget Function(int) card, {
+    Widget? warning,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 12,
+    children: [
+      ?warning,
+      if (count == 0) const BlankCard('No sample accounts are available.'),
+      for (var i = 0; i < count; i += 2)
+        IntrinsicHeight(
+          child: Row(
+            spacing: 12,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: card(i)),
+              Expanded(
+                child: i + 1 < count ? card(i + 1) : const SizedBox.shrink(),
+              ),
+            ],
+          ),
+        ),
+    ],
+  );
 }
 
 class _AccountCard extends StatelessWidget {
-  const _AccountCard(this.person, this.onChoose);
-  final Person person;
-  final ValueChanged<Person> onChoose;
+  const _AccountCard({this.person, this.onChoose});
+  final Person? person;
+  final ValueChanged<Person>? onChoose;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    label: person.fullName,
-    button: true,
-    child: Surface(
-      onTap: () => onChoose(person),
+  Widget build(BuildContext context) {
+    final person = this.person;
+    final firstNameStyle = type(17, weight: FontWeight.w700);
+    final surnameStyle = type(13, color: Palette.muted);
+    final card = Surface(
+      onTap: person == null ? null : () => onChoose!(person),
       raised: true,
       radius: 24,
       padding: const EdgeInsets.fromLTRB(8, 20, 8, 16),
@@ -176,37 +187,47 @@ class _AccountCard extends StatelessWidget {
               height: 92,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: DecoratedBox(
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(color: Palette.tint, spreadRadius: 5),
-                    ],
-                  ),
-                  child: Avatar(person, customer: true, size: 92),
-                ),
+                child: person == null
+                    ? const SkeletonBlock(92, 92, radius: 46)
+                    : DecoratedBox(
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(color: Palette.tint, spreadRadius: 5),
+                          ],
+                        ),
+                        child: Avatar(person, customer: true, size: 92),
+                      ),
               ),
             ),
             Column(
               children: [
-                Text(
-                  person.firstName,
-                  style: type(17, weight: FontWeight.w700),
-                  textAlign: TextAlign.center,
-                ),
-                if (person.surname.isNotEmpty)
+                if (person == null) ...[
+                  SkeletonLine(62, firstNameStyle),
+                  SkeletonLine(48, surnameStyle),
+                ] else ...[
                   Text(
-                    person.surname,
-                    style: type(13, color: Palette.muted),
+                    person.firstName,
+                    style: firstNameStyle,
                     textAlign: TextAlign.center,
                   ),
+                  if (person.surname.isNotEmpty)
+                    Text(
+                      person.surname,
+                      style: surnameStyle,
+                      textAlign: TextAlign.center,
+                    ),
+                ],
               ],
             ),
           ],
         ),
       ),
-    ),
-  );
+    );
+    return person == null
+        ? card
+        : Semantics(label: person.fullName, button: true, child: card);
+  }
 }
 
 class _Home extends StatefulWidget {
@@ -253,6 +274,10 @@ class _HomeState extends State<_Home> {
         builder: (context) {
           final savedPeople = people.data;
           final activity = transfers.data;
+          final activityError = savedPeople == null || activity == null
+              ? (savedPeople == null ? people.error : null) ??
+                    (activity == null ? transfers.error : null)
+              : transfers.error ?? people.error;
           return DesignPage(
             lightIcons: _tab != 2,
             onRefresh: refresh,
@@ -275,6 +300,9 @@ class _HomeState extends State<_Home> {
                         data: savedPeople,
                         error: people.error,
                         refresh: refresh,
+                        skeleton: const Skeleton(
+                          child: RecipientListSkeleton(),
+                        ),
                         builder: (people, warning) => Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -287,27 +315,63 @@ class _HomeState extends State<_Home> {
                   ),
                 )
               else
-                LoadPanel(
-                  data: savedPeople != null && activity != null
-                      ? (people: savedPeople, transfers: activity)
-                      : null,
-                  error: savedPeople == null || activity == null
-                      ? (savedPeople == null ? people.error : null) ??
-                            (activity == null ? transfers.error : null)
-                      : transfers.error ?? people.error,
-                  refresh: refresh,
-                  placeholder: (panel) => Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (_tab == 0)
-                        _homeHeader(context, const [], null)
-                      else
-                        const TransfersHeader(transfers: []),
-                      Padding(padding: gutter, child: panel),
-                    ],
-                  ),
-                  builder: (data, warning) =>
-                      _activity(context, data.people, data.transfers, warning),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_tab == 0)
+                      _homeHeader(
+                        context,
+                        activity,
+                        activityError,
+                        savedPeople != null,
+                      )
+                    else
+                      TransfersHeader(
+                        transfers: activity ?? const [],
+                        loading: activity == null && activityError == null,
+                      ),
+                    LoadPanel(
+                      data: savedPeople != null && activity != null
+                          ? (people: savedPeople, transfers: activity)
+                          : null,
+                      error: activityError,
+                      refresh: refresh,
+                      skeleton: _tab == 0
+                          ? _homeSections(
+                              savedPeople,
+                              activity?.isEmpty == true
+                                  ? const BlankCard('No transfers yet.')
+                                  : const Skeleton(
+                                      child: TransferListSkeleton(),
+                                    ),
+                              null,
+                              ready: false,
+                            )
+                          : _transferSections(
+                              activity == null
+                                  ? const Skeleton(
+                                      child: StatusFilterSkeleton(),
+                                    )
+                                  : _statusFilter(activity),
+                              activity?.isEmpty == true
+                                  ? const BlankCard('No transfers yet.')
+                                  : const Skeleton(
+                                      child: TransferListSkeleton(
+                                        grouped: true,
+                                      ),
+                                    ),
+                              null,
+                            ),
+                      wrapError: (panel) =>
+                          Padding(padding: gutter, child: panel),
+                      builder: (data, warning) => _activity(
+                        context,
+                        data.people,
+                        data.transfers,
+                        warning,
+                      ),
+                    ),
+                  ],
                 ),
             ],
           );
@@ -338,194 +402,221 @@ class _HomeState extends State<_Home> {
         ),
       ),
     );
-    if (_tab == 0) {
-      return _homeContent(context, people, transfers, feed, warning);
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TransfersHeader(transfers: transfers),
-        Padding(
-          padding: gutter,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 14,
-            children: [
-              ?warning,
-              StatusFilter(
-                selected: _status,
-                transfers: transfers,
-                onSelect: (status) => setState(() => _status = status),
-              ),
-              feed,
-            ],
-          ),
-        ),
-      ],
-    );
+    if (_tab == 0) return _homeSections(people, feed, warning);
+    return _transferSections(_statusFilter(transfers), feed, warning);
   }
+
+  Widget _statusFilter(List<Transfer> transfers) => StatusFilter(
+    selected: _status,
+    transfers: transfers,
+    onSelect: (status) => setState(() => _status = status),
+  );
+
+  Widget _transferSections(Widget filter, Widget feed, Widget? warning) =>
+      Padding(
+        padding: gutter,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 14,
+          children: [?warning, filter, feed],
+        ),
+      );
 
   Widget _homeHeader(
     BuildContext context,
-    List<Transfer> pending,
-    VoidCallback? send,
-  ) => GreenHeader(
-    overlap: 38,
-    ringTop: 40,
-    child: Padding(
-      padding: EdgeInsets.fromLTRB(20, topInset(context, 24), 20, 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 22,
-        children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: WiremitLogo(),
-                ),
-              ),
-              Semantics(
-                button: true,
-                label: 'Switch account',
-                child: InkWell(
-                  onTap: widget.switchAccount,
-                  customBorder: const CircleBorder(),
-                  child: Avatar(widget.customer, size: 40, customer: true),
-                ),
-              ),
-            ],
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Hi, ${widget.customer.firstName}',
-                style: type(15, color: Palette.mint),
-              ),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  dollars(transferTotal(pending)),
-                  style: display(46, spacing: .035, color: Colors.white),
-                ),
-              ),
-              Text(
-                'on its way in ${pending.length} ${pending.length == 1 ? 'transfer' : 'transfers'}',
-                style: type(14, color: Palette.mint),
-              ),
-            ],
-          ),
-          PageButton(
-            'Send money',
-            onPressed: send,
-            icon: LucideIcons.send,
-            bright: true,
-          ),
-        ],
-      ),
-    ),
-  );
-
-  Widget _homeContent(
-    BuildContext context,
-    List<Person> people,
-    List<Transfer> transfers,
-    Widget feed,
-    Widget? warning,
+    List<Transfer>? transfers,
+    Object? transfersError,
+    bool hasPeople,
   ) {
-    final quick = [
-      ...people.where((person) => person.pinned),
-      ...people.where((person) => !person.pinned),
-    ].take(3);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _homeHeader(
-          context,
-          transfers.where((item) => item.status == 'PENDING').toList(),
-          _send,
-        ),
-        Padding(
-          padding: gutter,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 14,
-            children: [
-              ?warning,
-              Surface(
-                raised: true,
-                padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 12,
-                  children: [
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 6),
-                      child: SectionLabel('Send again'),
-                    ),
-                    if (quick.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        child: Text(
-                          'No saved people yet.',
-                          style: type(14, color: Palette.muted),
-                        ),
-                      )
-                    else
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          for (final person in quick)
-                            Expanded(
-                              child: InkWell(
-                                onTap: () => _send(person),
-                                child: Column(
-                                  spacing: 7,
-                                  children: [
-                                    Avatar(person, size: 56),
-                                    Text(
-                                      person.firstName,
-                                      style: type(13, weight: FontWeight.w700),
-                                      textAlign: TextAlign.center,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          for (var i = quick.length; i < 3; i++)
-                            const Expanded(child: SizedBox.shrink()),
-                        ],
-                      ),
-                  ],
+    final pending = transfers
+        ?.where((item) => item.status == 'PENDING')
+        .toList();
+    final amountStyle = display(46, spacing: .035, color: Colors.white);
+    final countStyle = type(14, color: Palette.mint);
+    return GreenHeader(
+      overlap: 38,
+      ringTop: 40,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(20, topInset(context, 24), 20, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 22,
+          children: [
+            Row(
+              children: [
+                const Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: WiremitLogo(),
+                  ),
                 ),
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('Recent', style: type(17, weight: FontWeight.w700)),
-                  InkWell(
-                    onTap: () => setState(() {
-                      _status = '';
-                      _tab = 1;
-                    }),
+                Semantics(
+                  container: true,
+                  button: true,
+                  label: 'Switch account',
+                  child: InkWell(
+                    onTap: widget.switchAccount,
+                    customBorder: const CircleBorder(),
+                    child: Avatar(widget.customer, size: 40, customer: true),
+                  ),
+                ),
+              ],
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Hi, ${widget.customer.firstName}',
+                  style: type(15, color: Palette.mint),
+                ),
+                if (pending == null && transfersError == null)
+                  Skeleton(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SkeletonLine(144, amountStyle, light: true),
+                        SkeletonLine(150, countStyle, light: true),
+                      ],
+                    ),
+                  )
+                else ...[
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
                     child: Text(
-                      'See all',
-                      style: type(
-                        13,
-                        weight: FontWeight.w700,
-                        color: Palette.greenText,
-                      ),
+                      pending == null ? '' : dollars(transferTotal(pending)),
+                      style: amountStyle,
                     ),
                   ),
+                  Text(
+                    pending == null
+                        ? ''
+                        : 'on its way in ${pending.length} ${pending.length == 1 ? 'transfer' : 'transfers'}',
+                    style: countStyle,
+                  ),
                 ],
+              ],
+            ),
+            PageButton(
+              'Send money',
+              onPressed: hasPeople && transfers != null ? _send : null,
+              icon: LucideIcons.send,
+              bright: true,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _homeSections(
+    List<Person>? people,
+    Widget feed,
+    Widget? warning, {
+    bool ready = true,
+  }) {
+    final quick = [
+      ...?people?.where((person) => person.pinned),
+      ...?people?.where((person) => !person.pinned),
+    ].take(3);
+    return Padding(
+      padding: gutter,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 14,
+        children: [
+          ?warning,
+          Surface(
+            raised: true,
+            padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 12,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 6),
+                  child: SectionLabel('Send again'),
+                ),
+                if (people == null)
+                  Skeleton(
+                    child: Row(
+                      children: [
+                        for (var i = 0; i < 3; i++)
+                          Expanded(
+                            child: Column(
+                              spacing: 7,
+                              children: [
+                                const SkeletonBlock(56, 56, radius: 28),
+                                SkeletonLine(
+                                  45,
+                                  type(13, weight: FontWeight.w700),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  )
+                else if (quick.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Text(
+                      'No saved people yet.',
+                      style: type(14, color: Palette.muted),
+                    ),
+                  )
+                else
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final person in quick)
+                        Expanded(
+                          child: InkWell(
+                            onTap: ready ? () => _send(person) : null,
+                            child: Column(
+                              spacing: 7,
+                              children: [
+                                Avatar(person, size: 56),
+                                Text(
+                                  person.firstName,
+                                  style: type(13, weight: FontWeight.w700),
+                                  textAlign: TextAlign.center,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      for (var i = quick.length; i < 3; i++)
+                        const Expanded(child: SizedBox.shrink()),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Recent', style: type(17, weight: FontWeight.w700)),
+              InkWell(
+                onTap: !ready
+                    ? null
+                    : () => setState(() {
+                        _status = '';
+                        _tab = 1;
+                      }),
+                child: Text(
+                  'See all',
+                  style: type(
+                    13,
+                    weight: FontWeight.w700,
+                    color: Palette.greenText,
+                  ),
+                ),
               ),
-              feed,
             ],
           ),
-        ),
-      ],
+          feed,
+        ],
+      ),
     );
   }
 }

@@ -106,6 +106,44 @@ class _RecipientListState extends State<RecipientList> {
   }
 }
 
+class RecipientListSkeleton extends StatelessWidget {
+  const RecipientListSkeleton({super.key, this.choosing = false});
+
+  final bool choosing;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 14,
+    children: [
+      Surface(
+        radius: 16,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        child: Row(
+          spacing: 10,
+          children: [
+            const SkeletonBlock(20, 20),
+            Expanded(child: SkeletonLine(148, type(15))),
+          ],
+        ),
+      ),
+      SkeletonLine(88, type(13, weight: FontWeight.w700)),
+      ListGroup(
+        children: [
+          for (var i = 0; i < 3; i++)
+            SkeletonListRow(
+              avatarSize: 44,
+              height: 68,
+              trailing: choosing
+                  ? const SkeletonBlock(22, 18)
+                  : const SkeletonBlock(36, 36, radius: 12),
+            ),
+        ],
+      ),
+    ],
+  );
+}
+
 class _PersonRow extends StatelessWidget {
   const _PersonRow(this.person, {this.onTap});
   final Person person;

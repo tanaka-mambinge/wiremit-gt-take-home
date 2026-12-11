@@ -161,6 +161,9 @@ class _SendScreenState extends State<SendScreen> {
                 data: people.data,
                 error: people.error,
                 refresh: people.refresh,
+                skeleton: const Skeleton(
+                  child: RecipientListSkeleton(choosing: true),
+                ),
                 builder: (people, warning) => Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -230,43 +233,52 @@ class _SendScreenState extends State<SendScreen> {
                 data: limits,
                 error: request.error,
                 refresh: request.refresh,
-                builder: (limits, warning) => Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 18,
-                  children: [
-                    ?warning,
-                    Padding(
-                      padding: const EdgeInsets.only(top: 28),
-                      child: _AmountField(_amount, () => _updateQuote(limits)),
-                    ),
-                    Text(
-                      'From ${moneyText(limits.minimum)} to ${moneyText(limits.maximum)}',
-                      textAlign: TextAlign.center,
-                      style: type(
-                        14,
-                        color:
-                            _amount.text.isNotEmpty &&
-                                _validCents(limits) == null
-                            ? Palette.error
-                            : Palette.muted,
+                skeleton: Skeleton(
+                  child: _amountForm(
+                    field: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 92),
+                        child: SkeletonLine(88, _amountStyle),
                       ),
                     ),
-                    Padding(
-                      padding: const EdgeInsets.only(top: 20),
-                      // faded while the figures are out of date
-                      child: AnimatedOpacity(
-                        opacity: _quoting ? .45 : 1,
-                        duration: const Duration(milliseconds: 150),
-                        child: _CostCard(
-                          person: person,
-                          quote: _quote,
-                          editing: true,
+                    range: Center(child: SkeletonLine(170, type(14))),
+                    cost: _CostCard(
+                      person: person,
+                      quote: null,
+                      editing: true,
+                      loading: true,
+                    ),
+                  ),
+                ),
+                builder: (limits, warning) => _amountForm(
+                  warning: warning,
+                  field: _AmountField(_amount, () => _updateQuote(limits)),
+                  range: Text(
+                    'From ${moneyText(limits.minimum)} to ${moneyText(limits.maximum)}',
+                    textAlign: TextAlign.center,
+                    style: type(
+                      14,
+                      color:
+                          _amount.text.isNotEmpty && _validCents(limits) == null
+                          ? Palette.error
+                          : Palette.muted,
+                    ),
+                  ),
+                  cost: AnimatedOpacity(
+                    opacity: _quoting ? .45 : 1,
+                    duration: const Duration(milliseconds: 150),
+                    child: _CostCard(
+                      person: person,
+                      quote: _quote,
+                      editing: true,
+                    ),
+                  ),
+                  problem: _quoteError == null
+                      ? null
+                      : Problem(
+                          _quoteError!,
+                          retry: () => _updateQuote(limits),
                         ),
-                      ),
-                    ),
-                    if (_quoteError != null)
-                      Problem(_quoteError!, retry: () => _updateQuote(limits)),
-                  ],
                 ),
               ),
             ],
@@ -275,6 +287,24 @@ class _SendScreenState extends State<SendScreen> {
       ],
     );
   }
+
+  Widget _amountForm({
+    required Widget field,
+    required Widget range,
+    required Widget cost,
+    Widget? warning,
+    Widget? problem,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 18,
+    children: [
+      ?warning,
+      Padding(padding: const EdgeInsets.only(top: 28), child: field),
+      range,
+      Padding(padding: const EdgeInsets.only(top: 20), child: cost),
+      ?problem,
+    ],
+  );
 
   Widget _checkPage(BuildContext context) {
     final person = _person!;
@@ -408,6 +438,8 @@ class _SendScreenState extends State<SendScreen> {
   );
 }
 
+TextStyle get _amountStyle => display(76, spacing: .04, height: 1.2);
+
 class _AmountField extends StatelessWidget {
   const _AmountField(this.controller, this.onChanged);
   final TextEditingController controller;
@@ -416,7 +448,7 @@ class _AmountField extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final style = display(76, spacing: .04, height: 1.2);
+      final style = _amountStyle;
       final currency = display(
         32,
         color: Palette.muted,
@@ -488,10 +520,12 @@ class _CostCard extends StatelessWidget {
     required this.person,
     required this.quote,
     this.editing = false,
+    this.loading = false,
   });
   final Person person;
   final Money? quote;
   final bool editing;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -512,12 +546,14 @@ class _CostCard extends StatelessWidget {
             money == null ? '' : moneyText(money.amount),
             size: 15,
             weight: FontWeight.w800,
+            loading: loading,
           ),
           AmountLine(
             'Transfer fee',
             money == null ? '' : moneyText(money.fee),
             size: 15,
             weight: FontWeight.w800,
+            loading: loading,
             note: editing ? r'3%, at least $2.00' : null,
           ),
           if (editing)
@@ -530,6 +566,7 @@ class _CostCard extends StatelessWidget {
             size: editing ? 19 : 24,
             heading: !editing,
             weight: FontWeight.w800,
+            loading: loading,
             darkLabel: true,
           ),
         ],

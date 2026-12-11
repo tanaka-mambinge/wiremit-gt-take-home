@@ -72,8 +72,13 @@ int transferTotal(Iterable<Transfer> transfers) => transfers.fold(
 );
 
 class TransfersHeader extends StatelessWidget {
-  const TransfersHeader({super.key, required this.transfers});
+  const TransfersHeader({
+    super.key,
+    required this.transfers,
+    this.loading = false,
+  });
   final List<Transfer> transfers;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) => GreenHeader(
@@ -118,18 +123,24 @@ class TransfersHeader extends StatelessWidget {
             ),
           ],
         ),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            dollars(
-              transferTotal(transfers.where((item) => item.status == status)),
+        if (loading)
+          Skeleton(child: SkeletonLine(68, _totalStyle, light: true))
+        else
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              dollars(
+                transferTotal(transfers.where((item) => item.status == status)),
+              ),
+              style: _totalStyle,
             ),
-            style: display(24, spacing: .02, height: 1.2, color: Colors.white),
           ),
-        ),
       ],
     ),
   );
+
+  TextStyle get _totalStyle =>
+      display(24, spacing: .02, height: 1.2, color: Colors.white);
 }
 
 class StatusFilter extends StatelessWidget {
@@ -230,6 +241,51 @@ class StatusFilter extends StatelessWidget {
       ),
     );
   }
+}
+
+class StatusFilterSkeleton extends StatelessWidget {
+  const StatusFilterSkeleton({super.key});
+
+  @override
+  Widget build(BuildContext context) => Surface(
+    raised: true,
+    radius: 17,
+    padding: const EdgeInsets.all(16),
+    child: Row(
+      spacing: 12,
+      children: [
+        const SkeletonBlock(20, 20),
+        Expanded(child: SkeletonLine(90, type(15, weight: FontWeight.w700))),
+        const SkeletonBlock(20, 20),
+      ],
+    ),
+  );
+}
+
+class TransferListSkeleton extends StatelessWidget {
+  const TransferListSkeleton({super.key, this.grouped = false});
+
+  final bool grouped;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 12,
+    children: [
+      if (grouped) SkeletonLine(56, type(13, weight: FontWeight.w700)),
+      ListGroup(
+        children: [
+          for (final width in [64.0, 54.0, 60.0])
+            SkeletonListRow(
+              avatarSize: 46,
+              height: 70,
+              badge: true,
+              trailing: SkeletonBlock(width, 12),
+            ),
+        ],
+      ),
+    ],
+  );
 }
 
 class TransferFeed extends StatelessWidget {
@@ -400,6 +456,7 @@ class AmountLine extends StatelessWidget {
     this.note,
     this.heading = false,
     this.darkLabel = false,
+    this.loading = false,
   });
 
   final String label;
@@ -409,10 +466,17 @@ class AmountLine extends StatelessWidget {
   final String? note;
   final bool heading;
   final bool darkLabel;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
     final labelColor = darkLabel ? Palette.ink : Palette.muted;
+    final labelStyle = heading
+        ? display(size, color: labelColor, spacing: 0, weight: FontWeight.w700)
+        : type(size, color: labelColor);
+    final valueStyle = heading
+        ? display(size, spacing: 0)
+        : type(size, weight: weight);
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -424,30 +488,22 @@ class AmountLine extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 2,
             children: [
-              Text(
-                label,
-                style: heading
-                    ? display(
-                        size,
-                        color: labelColor,
-                        spacing: 0,
-                        weight: FontWeight.w700,
-                      )
-                    : type(size, color: labelColor),
-              ),
+              if (loading)
+                SkeletonLine(90, labelStyle)
+              else
+                Text(label, style: labelStyle),
               if (note != null)
-                Text(note!, style: type(12.5, color: labelColor)),
+                if (loading)
+                  SkeletonLine(100, type(12.5, color: labelColor))
+                else
+                  Text(note!, style: type(12.5, color: labelColor)),
             ],
           ),
         ),
         Flexible(
-          child: Text(
-            value,
-            style: heading
-                ? display(size, spacing: 0)
-                : type(size, weight: weight),
-            textAlign: TextAlign.right,
-          ),
+          child: loading
+              ? SkeletonLine(58, valueStyle)
+              : Text(value, style: valueStyle, textAlign: TextAlign.right),
         ),
       ],
     );
@@ -478,144 +534,183 @@ class Receipt extends StatelessWidget {
     final pending = transfer.status == 'PENDING';
     final amount = FittedBox(
       fit: BoxFit.scaleDown,
-      child: Text(
-        moneyText(money.amount),
-        style: display(44, spacing: .03, height: 1.1),
-      ),
+      child: Text(moneyText(money.amount), style: _receiptAmountStyle),
     );
-    return CustomPaint(
-      painter: const _ReceiptPaper(),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(22, 26, 22, 28),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 14,
-          children: [
-            if (sent) ...[
-              Column(
-                spacing: 8,
-                children: [
-                  CircleAvatar(
-                    radius: 28,
-                    backgroundColor: pending
-                        ? Palette.tint
-                        : status.pillBackground,
-                    child: Icon(
-                      status.icon,
-                      size: 28,
-                      color: pending
-                          ? Palette.greenText
-                          : status.pillForeground,
-                    ),
-                  ),
-                  Text(
-                    'Your transfer is ${status.label.toLowerCase()}',
-                    style: display(22),
-                    textAlign: TextAlign.center,
-                  ),
-                  if (pending)
-                    Text(
-                      'You can still cancel it while it is pending.',
-                      style: type(13, color: Palette.muted),
-                      textAlign: TextAlign.center,
-                    ),
-                ],
-              ),
-              const DashedRule(),
-              Column(
-                children: [
-                  amount,
-                  Text(
-                    'to $name',
-                    style: type(14, color: Palette.muted),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
-            ] else
-              Column(
-                spacing: 8,
-                children: [
-                  Avatar(person, size: 56),
-                  Text(
-                    name,
-                    style: type(17, weight: FontWeight.w700),
-                    textAlign: TextAlign.center,
-                  ),
-                  amount,
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: status.pillBackground,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 3,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        spacing: 5,
-                        children: [
-                          Icon(
-                            status.icon,
-                            size: 14,
-                            color: status.pillForeground,
-                          ),
-                          Flexible(
-                            child: Text(
-                              status.label,
-                              style: type(
-                                12,
-                                color: status.pillForeground,
-                                weight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            const DashedRule(),
-            Column(
-              spacing: 10,
-              children: [
-                AmountLine('Amount', moneyText(money.amount)),
-                AmountLine('Transfer fee', moneyText(money.fee)),
-                AmountLine('Total', moneyText(money.total), size: 18),
-              ],
-            ),
-            const DashedRule(),
-            Column(
-              spacing: 10,
-              children: [
-                AmountLine('Phone', person?.displayPhone ?? 'Unavailable'),
-                AmountLine('From', customer.fullName),
-                AmountLine(
-                  'Sent',
-                  '${_day(date)} ${date.year}, ${_time(date)}',
+    return _ReceiptSheet(
+      children: [
+        if (sent) ...[
+          Column(
+            spacing: 8,
+            children: [
+              CircleAvatar(
+                radius: 28,
+                backgroundColor: pending ? Palette.tint : status.pillBackground,
+                child: Icon(
+                  status.icon,
+                  size: 28,
+                  color: pending ? Palette.greenText : status.pillForeground,
                 ),
-                if (changed != null)
-                  AmountLine(switch (transfer.status) {
-                    'PAID' => 'Paid',
-                    'FAILED' => 'Failed',
-                    _ => 'Cancelled',
-                  }, '${_day(changed)} ${changed.year}, ${_time(changed)}'),
-                AmountLine('Transfer number', '${transfer.id}'),
-              ],
-            ),
-            const DashedRule(),
-            const SizedBox(
-              height: 34,
-              child: Center(child: WiremitLogo(receipt: true)),
-            ),
+              ),
+              Text(
+                'Your transfer is ${status.label.toLowerCase()}',
+                style: display(22),
+                textAlign: TextAlign.center,
+              ),
+              if (pending)
+                Text(
+                  'You can still cancel it while it is pending.',
+                  style: type(13, color: Palette.muted),
+                  textAlign: TextAlign.center,
+                ),
+            ],
+          ),
+          const DashedRule(),
+          Column(
+            children: [
+              amount,
+              Text(
+                'to $name',
+                style: type(14, color: Palette.muted),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ] else
+          Column(
+            spacing: 8,
+            children: [
+              Avatar(person, size: 56),
+              Text(
+                name,
+                style: type(17, weight: FontWeight.w700),
+                textAlign: TextAlign.center,
+              ),
+              amount,
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: status.pillBackground,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 3,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 5,
+                    children: [
+                      Icon(status.icon, size: 14, color: status.pillForeground),
+                      Flexible(
+                        child: Text(
+                          status.label,
+                          style: type(
+                            12,
+                            color: status.pillForeground,
+                            weight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        const DashedRule(),
+        Column(
+          spacing: 10,
+          children: [
+            AmountLine('Amount', moneyText(money.amount)),
+            AmountLine('Transfer fee', moneyText(money.fee)),
+            AmountLine('Total', moneyText(money.total), size: 18),
           ],
         ),
-      ),
+        const DashedRule(),
+        Column(
+          spacing: 10,
+          children: [
+            AmountLine('Phone', person?.displayPhone ?? 'Unavailable'),
+            AmountLine('From', customer.fullName),
+            AmountLine('Sent', '${_day(date)} ${date.year}, ${_time(date)}'),
+            if (changed != null)
+              AmountLine(switch (transfer.status) {
+                'PAID' => 'Paid',
+                'FAILED' => 'Failed',
+                _ => 'Cancelled',
+              }, '${_day(changed)} ${changed.year}, ${_time(changed)}'),
+            AmountLine('Transfer number', '${transfer.id}'),
+          ],
+        ),
+      ],
     );
   }
+}
+
+TextStyle get _receiptAmountStyle => display(44, spacing: .03, height: 1.1);
+
+class _ReceiptSkeleton extends StatelessWidget {
+  const _ReceiptSkeleton();
+
+  @override
+  Widget build(BuildContext context) => _ReceiptSheet(
+    children: [
+      Column(
+        spacing: 8,
+        children: [
+          const SkeletonBlock(56, 56, radius: 28),
+          SkeletonLine(125, type(17, weight: FontWeight.w700)),
+          SkeletonLine(128, _receiptAmountStyle),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: SkeletonLine(78, type(12, weight: FontWeight.w700)),
+          ),
+        ],
+      ),
+      const DashedRule(),
+      const Column(
+        spacing: 10,
+        children: [
+          AmountLine('', '', loading: true),
+          AmountLine('', '', loading: true),
+          AmountLine('', '', size: 18, loading: true),
+        ],
+      ),
+      const DashedRule(),
+      Column(
+        spacing: 10,
+        children: [
+          for (var i = 0; i < 4; i++) const AmountLine('', '', loading: true),
+        ],
+      ),
+    ],
+  );
+}
+
+class _ReceiptSheet extends StatelessWidget {
+  const _ReceiptSheet({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    painter: const _ReceiptPaper(),
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(22, 26, 22, 28),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 14,
+        children: [
+          ...children,
+          const DashedRule(),
+          const SizedBox(
+            height: 34,
+            child: Center(child: WiremitLogo(receipt: true)),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _ReceiptPaper extends CustomPainter {
@@ -721,6 +816,7 @@ class _TransferDetailState extends State<TransferDetail> {
                       data: request.data,
                       error: request.error,
                       refresh: request.refresh,
+                      skeleton: const Skeleton(child: _ReceiptSkeleton()),
                       builder: (transfer, warning) => Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
