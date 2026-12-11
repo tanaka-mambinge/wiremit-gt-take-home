@@ -11,6 +11,7 @@ Customers send money in USD to recipients they have saved.
   - `models.py`: the three tables.
   - `config.py`: transfer limits and fee settings.
   - `database.py`: the database connection.
+- `mobile/`: a Flutter app for the service. The brief doesn't ask for it; see [its README](mobile/README.md).
 - `db/`: `schema.sql`, `sample_data.sql` and `queries.sql`.
 - `docs/`: [research and decisions](docs/research.md).
 
