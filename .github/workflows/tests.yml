@@ -37,6 +37,22 @@ jobs:
           done
       - name: Run the API tests
         working-directory: api
+        shell: bash  # stops the step passing when the tests fail
         run: |
           uv sync --locked
-          uv run python -m unittest discover -v
+          uv run python -m unittest discover -v 2>&1 | tee test-output.txt
+      # shows the results on the run's front page, even when a test fails
+      - name: Write the report
+        if: ${{ !cancelled() }}
+        run: |
+          {
+            echo "## API tests"
+            grep -E '^(Ran |OK|FAILED)' api/test-output.txt || true
+            echo '```'
+            cat api/test-output.txt
+            echo '```'
+            echo "## The three queries"
+            echo '```'
+            psql -h 127.0.0.1 -U wiremit -d wiremit -f db/queries.sql
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
