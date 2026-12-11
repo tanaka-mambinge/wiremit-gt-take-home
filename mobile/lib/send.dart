@@ -90,7 +90,8 @@ class _SendScreenState extends State<SendScreen> {
     final version = ++_quoteVersion;
     final cents = _validCents(limits);
     setState(() {
-      _quote = null;
+      // keep the last figures on screen while a new fee is fetched
+      if (cents == null) _quote = null;
       _quoteError = null;
       _quoting = cents != null;
     });
@@ -106,6 +107,7 @@ class _SendScreenState extends State<SendScreen> {
         } on ApiError catch (error) {
           if (!mounted || version != _quoteVersion) return;
           setState(() {
+            _quote = null;
             _quoteError = error.displayMessage;
             _quoting = false;
           });
@@ -115,7 +117,7 @@ class _SendScreenState extends State<SendScreen> {
   }
 
   void _continue() {
-    if (_quote == null) return;
+    if (_quote == null || _quoting) return;
     FocusScope.of(context).unfocus();
     setState(() {
       _sendError = null;
@@ -174,7 +176,10 @@ class _SendScreenState extends State<SendScreen> {
       return DesignPage(
         key: const ValueKey(_Step.amount),
         footer: PageFoot(
-          PageButton('Continue', onPressed: _quote == null ? null : _continue),
+          PageButton(
+            'Continue',
+            onPressed: _quote == null || _quoting ? null : _continue,
+          ),
         ),
         children: [
           PageTop(_back),
@@ -240,17 +245,17 @@ class _SendScreenState extends State<SendScreen> {
                   ),
                   Padding(
                     padding: const EdgeInsets.only(top: 20),
-                    child: _CostCard(
-                      person: person,
-                      quote: _quote,
-                      editing: true,
+                    // faded while the figures are out of date
+                    child: AnimatedOpacity(
+                      opacity: _quoting ? .45 : 1,
+                      duration: const Duration(milliseconds: 150),
+                      child: _CostCard(
+                        person: person,
+                        quote: _quote,
+                        editing: true,
+                      ),
                     ),
                   ),
-                  if (_quoting)
-                    const LinearProgressIndicator(
-                      minHeight: 2,
-                      semanticsLabel: 'Checking transfer fee',
-                    ),
                   if (_quoteError != null)
                     Problem(_quoteError!, retry: () => _updateQuote(limits)),
                 ],
