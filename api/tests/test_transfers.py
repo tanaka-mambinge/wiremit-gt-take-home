@@ -1,8 +1,11 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+from threading import Barrier
 from unittest import TestCase
 
 from fastapi.testclient import TestClient
-from psycopg.errors import CheckViolation
+from psycopg.errors import CheckViolation, ForeignKeyViolation
+from sqlalchemy import Update, delete, event
 from sqlalchemy.exc import IntegrityError
 
 from app.database import SessionFactory, engine
@@ -111,6 +114,42 @@ class TransferApiTests(TestCase):
                     session.flush()
                 self.assertIsInstance(error.exception.orig, CheckViolation)
 
+    def test_database_rejects_invalid_transfers(self):
+        cases = [
+            ({"recipient_id": 4}, ForeignKeyViolation),
+            ({"amount": 9, "fee": 2, "total": 11}, CheckViolation),
+            ({"amount": 1100, "fee": 33, "total": 1133}, CheckViolation),
+            ({"status": "UNKNOWN"}, CheckViolation),
+            ({"total": 104}, CheckViolation),
+            ({"fee": 4, "total": 104}, CheckViolation),
+        ]
+        for changes, violation in cases:
+            with self.subTest(changes=changes), SessionFactory() as session:
+                values = {"customer_id": 1, "recipient_id": 1, "amount": 100, "fee": 3, "total": 103, **changes}
+                transfer = Transfer(**values)
+                if "status" in changes:
+                    transfer.created_at = transfer.status_changed_at = datetime.now().astimezone()
+                session.add(transfer)
+
+                with self.assertRaises(IntegrityError) as error:
+                    session.flush()
+                self.assertIsInstance(error.exception.orig, violation)
+
+    def test_cannot_cancel_paid_or_failed_transfers(self):
+        for status in ("PAID", "FAILED"):
+            with self.subTest(status=status):
+                transfer_id = self.create().json()["id"]
+                with SessionFactory() as session:
+                    transfer = session.get(Transfer, transfer_id)
+                    transfer.status = status
+                    transfer.status_changed_at = transfer.created_at
+                    session.commit()
+
+                url = f"/transfers/{transfer_id}"
+                before = self.client.get(url).json()
+                self.assertEqual(self.client.patch(f"{url}/cancel").status_code, 409)
+                self.assertEqual(self.client.get(url).json(), before)
+
     def test_lists_newest_first_and_filters_by_status(self):
         newest = self.create().json()["id"]
 
@@ -151,6 +190,16 @@ class TransferApiTests(TestCase):
             self.assertEqual(response.status_code, 400)
             self.assertEqual(response.json(), {"detail": {"phone": ["That is your own number."]}})
 
+    def test_rejects_hidden_characters_in_recipient_fields(self):
+        url = "/customers/1/recipients"
+        for field in ("fullName", "phone"):
+            with self.subTest(field=field):
+                body = {"fullName": "Sam Test", "phone": "+263 77 000 0000"}
+                body[field] += "\x00"
+                for response in (self.client.post(url, json=body), self.client.patch(f"{url}/1", json=body)):
+                    self.assertEqual(response.status_code, 400)
+                    self.assertEqual(response.json(), {"detail": {field: ["Please remove any hidden characters."]}})
+
     def test_docs_match_what_the_api_does(self):
         docs = self.client.get("/openapi.json").json()
         create = docs["paths"]["/transfers"]["post"]["responses"]
@@ -167,3 +216,33 @@ class TransferApiTests(TestCase):
 
         self.assertEqual(injection.status_code, 400)
         self.assertEqual(self.client.get("/customers/999/transfers").status_code, 404)
+
+
+class ConcurrentCancelTests(TestCase):
+    def delete_transfer(self, transfer_id):
+        with engine.begin() as connection:
+            connection.execute(delete(Transfer).where(Transfer.id == transfer_id))
+
+    def test_only_one_concurrent_cancel_succeeds(self):
+        client = TestClient(app)
+        created = client.post("/transfers", json={"customerId": 1, "recipientId": 1, "amount": "100.00"})
+        self.assertEqual(created.status_code, 201)
+        transfer_id = created.json()["id"]
+        self.addCleanup(self.delete_transfer, transfer_id)
+
+        ready = Barrier(2, timeout=5)
+
+        def wait_for_both_updates(connection, cursor, statement, parameters, context, executemany):
+            # Both requests hold separate connections before either update runs.
+            if context.compiled and isinstance(context.compiled.statement, Update):
+                ready.wait()
+
+        event.listen(engine, "before_cursor_execute", wait_for_both_updates)
+        self.addCleanup(event.remove, engine, "before_cursor_execute", wait_for_both_updates)
+        url = f"/transfers/{transfer_id}"
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            first = workers.submit(client.patch, f"{url}/cancel")
+            second = workers.submit(client.patch, f"{url}/cancel")
+            self.assertCountEqual([first.result().status_code, second.result().status_code], [200, 409])
+
+        self.assertEqual(client.get(url).json()["status"], "CANCELLED")
