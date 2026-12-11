@@ -20,6 +20,9 @@ FROM transfers t
 JOIN customers c ON c.id = t.customer_id
 WHERE t.status IN ('PENDING', 'PAID')
   AND t.created_at >= date_trunc('month', now(), 'Africa/Harare')
+  -- add the month in Harare time, adding it in UTC can end a month early
+  AND t.created_at < (date_trunc('month', now() AT TIME ZONE 'Africa/Harare') + INTERVAL '1 month')
+                     AT TIME ZONE 'Africa/Harare'
 GROUP BY c.id, c.full_name
 ORDER BY total_amount DESC, c.id;
 
