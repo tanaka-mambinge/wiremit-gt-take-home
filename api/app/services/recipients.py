@@ -1,7 +1,17 @@
+from marshmallow import ValidationError
 from sqlalchemy import select
 
 from app.database import get_session
 from app.models import Customer, Recipient
+
+
+def phone_digits(phone):
+    return "".join(character for character in phone if character.isdigit())
+
+
+def validate_recipient_phone(customer, phone):
+    if phone_digits(phone) == phone_digits(customer.phone):
+        raise ValidationError({"phone": ["That is your own number."]})
 
 
 class RecipientService:
@@ -29,6 +39,10 @@ class RecipientService:
             pinned=pinned,
         )
         with get_session() as session:
+            customer = session.get(Customer, customer_id)
+            if customer is None:
+                return None
+            validate_recipient_phone(customer, phone)
             session.add(recipient)
             session.commit()
         return recipient
@@ -40,6 +54,8 @@ class RecipientService:
             recipient = session.get(Recipient, recipient_id)
             if recipient is None or recipient.customer_id != customer_id:
                 return None
+            customer = session.get(Customer, customer_id)
+            validate_recipient_phone(customer, changes.get("phone", recipient.phone))
             for name, value in changes.items():
                 setattr(recipient, name, value.strip() if isinstance(value, str) else value)
             session.commit()

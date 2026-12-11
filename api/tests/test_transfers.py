@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 
 from app.database import SessionFactory, engine
 from app.main import app
+from app.models import Recipient
 
 
 class TransferApiTests(TestCase):
@@ -37,6 +38,17 @@ class TransferApiTests(TestCase):
         for amount in (10, 66.67, "1000.00"):
             with self.subTest(amount=amount):
                 self.assertEqual(self.create(amount=amount).status_code, 201)
+
+    def test_rejects_a_transfer_to_the_customers_own_number(self):
+        with SessionFactory() as session:
+            recipient = Recipient(customer_id=1, full_name="Sam Test", phone="263 (77) 000-0001")
+            session.add(recipient)
+            session.commit()
+
+        response = self.create(recipientId=recipient.id)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {"detail": {"recipientId": ["You can't send money to yourself."]}})
 
     def test_rejects_invalid_input(self):
         cases = [
@@ -108,6 +120,15 @@ class TransferApiTests(TestCase):
         self.assertTrue(self.client.patch(url, json={"pinned": True}).json()["pinned"])
         self.assertEqual(self.client.patch(url, json={"fullName": "  "}).status_code, 400)
         self.assertEqual(self.client.patch(url.replace("/1/", "/2/"), json={"pinned": False}).status_code, 404)
+
+    def test_rejects_adding_or_editing_a_recipient_with_the_customers_own_number(self):
+        phone = "263 (77) 000-0001"
+        created = self.client.post("/customers/1/recipients", json={"fullName": "Sam Test", "phone": phone})
+        edited = self.client.patch("/customers/1/recipients/1", json={"phone": phone})
+
+        for response in (created, edited):
+            self.assertEqual(response.status_code, 400)
+            self.assertEqual(response.json(), {"detail": {"phone": ["That is your own number."]}})
 
     def test_docs_match_what_the_api_does(self):
         docs = self.client.get("/openapi.json").json()

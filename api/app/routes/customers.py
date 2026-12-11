@@ -27,13 +27,6 @@ def require_customer(customer_id):
         raise HTTPException(404, "Customer not found.")
 
 
-def load_recipient(request, partial=False):
-    try:
-        return RecipientSchema(partial=partial).load(request.model_dump(exclude_unset=True))
-    except ValidationError as err:
-        raise HTTPException(400, detail=err.messages)
-
-
 @router.get("")
 def list_customers():
     return [customer.serialize() for customer in RecipientService.list_customers()]
@@ -47,15 +40,23 @@ def list_recipients(customer_id: Id):
 
 @router.post("/{customer_id}/recipients", status_code=201)
 def create_recipient(customer_id: Id, request: RecipientRequest):
-    data = load_recipient(request)
-    require_customer(customer_id)
-    return RecipientService.create(customer_id, **data).serialize()
+    try:
+        data = RecipientSchema().load(request.model_dump(exclude_unset=True))
+        recipient = RecipientService.create(customer_id, **data)
+    except ValidationError as err:
+        raise HTTPException(400, detail=err.messages)
+    if recipient is None:
+        raise HTTPException(404, "Customer not found.")
+    return recipient.serialize()
 
 
 @router.patch("/{customer_id}/recipients/{recipient_id}")
 def update_recipient(customer_id: Id, recipient_id: Id, request: RecipientRequest):
-    changes = load_recipient(request, partial=True)
-    recipient = RecipientService.update(customer_id, recipient_id, changes)
+    try:
+        changes = RecipientSchema(partial=True).load(request.model_dump(exclude_unset=True))
+        recipient = RecipientService.update(customer_id, recipient_id, changes)
+    except ValidationError as err:
+        raise HTTPException(400, detail=err.messages)
     if recipient is None:
         raise HTTPException(404, "Recipient not found.")
     return recipient.serialize()

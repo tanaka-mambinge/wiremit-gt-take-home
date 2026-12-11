@@ -4,6 +4,7 @@ from app.config import transfer_rules
 from app.database import get_session
 from app.models import STATUSES, Customer, Recipient
 from app.services.fees import CENT
+from app.services.recipients import phone_digits
 
 LARGEST_ID = 2**63 - 1
 
@@ -50,11 +51,14 @@ class TransferCreateSchema(QuoteSchema):
     @validates_schema
     def validate_ownership(self, data, **kwargs):
         with get_session() as session:
-            if session.get(Customer, data["customer_id"]) is None:
+            customer = session.get(Customer, data["customer_id"])
+            if customer is None:
                 raise ValidationError("Customer not found.", "customerId")
             recipient = session.get(Recipient, data["recipient_id"])
-            if recipient is None or recipient.customer_id != data["customer_id"]:
+            if recipient is None or recipient.customer_id != customer.id:
                 raise ValidationError("Choose a recipient saved for this customer.", "recipientId")
+            if phone_digits(recipient.phone) == phone_digits(customer.phone):
+                raise ValidationError("You can't send money to yourself.", "recipientId")
 
 
 class TransferListSchema(Schema):
