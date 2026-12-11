@@ -12,7 +12,17 @@ INSERT INTO recipients (customer_id, full_name, phone, pinned) VALUES
     (1, 'Chipo Banda',   '+27820000003',  FALSE),  -- id 3
     (2, 'Tapiwa Dube',   '+263780000004', TRUE),   -- id 4
     (2, 'Memory Phiri',  '+27820000005',  FALSE),  -- id 5
-    (3, 'Blessing Ncube','+263780000006', FALSE);  -- id 6
+    (3, 'Blessing Ncube','+263780000006', FALSE),  -- id 6
+    (2, 'Sekai Dube',    '+263780000007', TRUE),   -- id 7
+    (2, 'Brian Moyo',    '+27820000008',  FALSE),  -- id 8
+    (3, 'Tariro Ncube',  '+263780000009', TRUE),   -- id 9
+    (3, 'Joseph Mpofu',  '+263780000010', TRUE),   -- id 10
+    (3, 'Gloria Zulu',   '+27820000011',  FALSE),  -- id 11
+    (4, 'Simba Sibanda', '+263780000012', TRUE),   -- id 12
+    (4, 'Anesu Sibanda', '+263780000013', TRUE),   -- id 13
+    (4, 'Kelvin Ndlovu', '+27820000014',  FALSE),  -- id 14
+    (4, 'Esther Sibanda','+263780000015', FALSE),  -- id 15
+    (1, 'Peter Moyo',    '+263780000016', FALSE);  -- id 16
 
 -- dates are relative to now so the queries always return something.
 -- GREATEST stops "this month" rows slipping into last month early in a month.
