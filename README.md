@@ -58,7 +58,7 @@ docker compose down -v
 You'll need [uv](https://docs.astral.sh/uv/) and the database running. The tests undo whatever they write.
 
 ```bash
-docker compose up -d db
+docker compose up -d --wait db
 ```
 
 ```bash

@@ -19,7 +19,7 @@ class TransferApiTests(TestCase):
         SessionFactory.configure(bind=connection, join_transaction_mode="create_savepoint")
         self.addCleanup(connection.close)
         self.addCleanup(transaction.rollback)
-        self.addCleanup(SessionFactory.configure, bind=engine, join_transaction_mode="conservative_savepoint")
+        self.addCleanup(SessionFactory.configure, bind=engine, join_transaction_mode="conditional_savepoint")
         self.client = TestClient(app)
 
     def create(self, **changes):
