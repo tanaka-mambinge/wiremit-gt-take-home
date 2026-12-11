@@ -17,7 +17,8 @@ Customers send money in USD to recipients they have saved.
 
 ## Start the service
 
-You need Docker with Docker Compose.
+You need Docker with Docker Compose. The commands below are written for Linux and macOS. On Windows,
+run them in WSL or Git Bash.
 
 ```bash
 cp .env.example .env
