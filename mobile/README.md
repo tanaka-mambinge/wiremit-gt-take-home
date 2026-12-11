@@ -1,20 +1,22 @@
 # Wiremit app
 
-Android app for the transfers service: send money, cancel a pending transfer and browse saved people.
-There is no sign-in, so the app first asks which sample customer is using it.
+A small Android app for the transfers service. You can send money, cancel a pending transfer and look
+through your saved people. There's no sign-in, so it starts by asking which sample customer you are.
 
-## Run it
+## Running it
 
-You need [Flutter](https://docs.flutter.dev/get-started/install), an Android emulator and the service running.
+You'll need [Flutter](https://docs.flutter.dev/get-started/install), an Android emulator and the service
+running.
 
 ```bash
 flutter run
 ```
 
-The app looks for the service at `http://10.0.2.2:8000`, which is your computer as seen from the emulator.
-To use another address, add `--dart-define=API_URL=http://10.0.2.2:8001`. Release builds only allow `https`.
+By default the app talks to `http://10.0.2.2:8000`, which is how the emulator reaches your computer. If your
+service is somewhere else, add `--dart-define=API_URL=http://10.0.2.2:8001` with your own address. Release
+builds only allow `https`.
 
-## Check it
+## Tests
 
 ```bash
 flutter analyze
