@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import 'api.dart';
-import 'ui.dart';
+import '../data/api.dart';
+import '../shared/app_theme.dart';
+import '../shared/skeleton.dart';
+import '../shared/surfaces.dart';
+import 'avatar.dart';
 
 class RecipientList extends StatefulWidget {
   const RecipientList({super.key, required this.people, this.onChoose});

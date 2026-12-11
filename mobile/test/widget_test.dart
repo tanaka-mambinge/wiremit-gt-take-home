@@ -7,12 +7,19 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:wiremit_transfers/api.dart';
-import 'package:wiremit_transfers/main.dart';
-import 'package:wiremit_transfers/people.dart';
-import 'package:wiremit_transfers/send.dart';
-import 'package:wiremit_transfers/transfers.dart';
-import 'package:wiremit_transfers/ui.dart';
+import 'package:wiremit_transfers/data/api.dart';
+import 'package:wiremit_transfers/people/avatar.dart';
+import 'package:wiremit_transfers/people/recipient_list.dart';
+import 'package:wiremit_transfers/send/send_screen.dart';
+import 'package:wiremit_transfers/shared/amount_line.dart';
+import 'package:wiremit_transfers/shared/app_theme.dart';
+import 'package:wiremit_transfers/shared/skeleton.dart';
+import 'package:wiremit_transfers/shared/surfaces.dart';
+import 'package:wiremit_transfers/transfers/receipt.dart';
+import 'package:wiremit_transfers/transfers/status_filter.dart';
+import 'package:wiremit_transfers/transfers/transfer_detail.dart';
+import 'package:wiremit_transfers/transfers/transfer_feed.dart';
+import 'package:wiremit_transfers/wiremit_app.dart';
 
 const _customer = {'id': 27, 'fullName': 'Sam Moyo', 'phone': '+263771111111'};
 const _otherCustomer = {
