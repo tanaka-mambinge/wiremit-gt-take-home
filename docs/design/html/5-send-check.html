@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Send: check</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&amp;family=Figtree:wght@400;500;600;700;800&amp;family=Plus+Jakarta+Sans:wght@800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+*{box-sizing:border-box}
+button,input{font-family:'Figtree',system-ui,sans-serif}
+button:focus-visible,input:focus-visible{outline:3px solid #12a150;outline-offset:2px}
+h1{margin:0;font-family:'Bricolage Grotesque',sans-serif;font-size:28px;font-weight:800;letter-spacing:-.025em;line-height:1.15}
+p{margin:0}
+.body{flex:1;min-height:0;overflow:hidden;padding:0 20px 20px;display:flex;flex-direction:column;gap:14px}
+.foot{flex:none;padding:12px 20px 24px;display:flex;flex-direction:column;gap:10px}
+.top{flex:none;display:flex;align-items:center;gap:8px;padding:16px 10px 10px}
+.ico{width:44px;height:44px;flex:none;border-radius:50%;border:0;background:transparent;color:#10201a;display:grid;place-items:center}
+.btn{min-height:54px;width:100%;border:0;border-radius:16px;background:#0e3b26;color:#fff;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px}
+.btn2{min-height:54px;width:100%;border:1.5px solid #cfd9d3;border-radius:16px;background:#fff;color:#0e3b26;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px}
+.card{flex:none;background:#fff;border:1px solid #e3e9e5;border-radius:20px}
+.list{flex:none;display:flex;flex-direction:column;gap:1px;background:#eef2ef;border:1px solid #e3e9e5;border-radius:20px;overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;width:100%;border:0;background:#fff;text-align:left;color:#10201a;padding:11px 14px;min-height:68px;font-size:15px}
+.nm{display:block;font-weight:700;font-size:15px}
+.mu{display:block;font-size:13px;color:#5b6b63;margin-top:2px}
+.lbl{font-size:13px;font-weight:700;color:#5b6b63}
+.av{flex:none;border-radius:50%;display:grid;place-items:center;font-weight:800}
+.chip{display:inline-flex;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+.inp{display:flex;align-items:center;gap:10px;min-height:52px;border:1.5px solid #d3ddd7;border-radius:16px;background:#fff;padding:0 16px;color:#5b6b63}
+.inp input{border:0;outline:0;flex:1;min-width:0;font-size:15px;color:#10201a;background:transparent}
+.nav{flex:none;display:grid;grid-template-columns:repeat(3,1fr);margin:8px 24px 22px;padding:8px;gap:4px;background:#fff;border-radius:999px;box-shadow:0 18px 34px -14px rgba(8,38,24,.38),0 2px 8px rgba(8,38,24,.08)}
+.tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;border-radius:999px;background:transparent;padding:7px 0;font-size:11.5px;font-weight:700;color:#5b6b63}
+.tab .pill{display:grid;place-items:center;height:24px}
+.tab.on{background:#0e3b26;color:#fff}
+</style>
+</head>
+<body style="margin:0">
+<div style="width:390px;height:844px;display:flex;flex-direction:column;overflow:hidden;background:#f4f6f3;color:#10201a;font-family:'Figtree',system-ui,sans-serif">
+
+<div style="position:relative;overflow:hidden;flex:none;color:#fff;border-radius:0 0 32px 32px;background:linear-gradient(155deg,#145236,#08291a);padding:16px 20px 66px">
+<svg width="230" height="190" viewBox="0 0 42 34" fill="none" stroke="#2fd067" stroke-width="1.1" aria-hidden="true" style="position:absolute;top:10px;right:-70px;opacity:.16"><circle cx="17" cy="17" r="15"/><path d="M22 3.6a15 15 0 1 1 0 26.8"/></svg>
+<button class="ico" aria-label="Back" style="position:relative;color:#fff;margin-left:-12px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></button>
+<div style="position:relative;text-align:center;display:flex;flex-direction:column;gap:2px">
+<p style="font-size:15px;color:#bfe3cd">You are sending</p>
+<p style="font-family:'Bricolage Grotesque',sans-serif;font-size:60px;font-weight:800;letter-spacing:-.04em;line-height:1.15">$100.00</p>
+<p style="font-size:15px;color:#bfe3cd">to Chipo Banda</p>
+</div>
+</div>
+<div class="body" style="margin-top:-38px;position:relative;gap:12px">
+<div class="card" style="padding:18px;border:0;display:flex;flex-direction:column;gap:6px;box-shadow:0 18px 34px -24px rgba(8,38,24,.55)">
+<div style="display:flex;align-items:center;gap:14px"><img alt="" src="../avatars/avatar-1.png" style="flex:none;width:46px;height:46px;border-radius:50%;object-fit:cover;display:block"><span style="flex:1"><span class="mu" style="margin:0">From</span><span class="nm" style="font-size:16px">Tendai Moyo</span><span class="mu">+263 77 000 0001</span></span></div>
+<span style="width:46px;display:grid;place-items:center;color:#0e7a3c"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg></span>
+<div style="display:flex;align-items:center;gap:14px"><img alt="" src="../avatars/avatar-7.png" style="flex:none;width:46px;height:46px;border-radius:50%;object-fit:cover;display:block"><span style="flex:1"><span class="mu" style="margin:0">To</span><span class="nm" style="font-size:16px">Chipo Banda</span><span class="mu">+27 82 000 0003</span></span></div>
+</div>
+<div class="card" style="padding:18px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;justify-content:space-between;align-items:baseline;font-size:15px"><span style="color:#5b6b63">Chipo gets</span><span style="font-weight:800">$100.00</span></div><div style="display:flex;justify-content:space-between;align-items:baseline;font-size:15px"><span style="color:#5b6b63">Transfer fee</span><span style="font-weight:800">$3.00</span></div>
+<div style="border-top:1px solid #eef2ef"></div>
+<div style="display:flex;justify-content:space-between;align-items:baseline;font-family:'Bricolage Grotesque',sans-serif;font-size:24px"><span style="color:#10201a">You pay</span><span style="font-weight:800">$103.00</span></div>
+</div>
+</div>
+<div class="foot"><button class="btn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 21.7a.5.5 0 0 0 .9 0l6.5-19a.5.5 0 0 0-.6-.6l-19 6.5a.5.5 0 0 0 0 .9l8 3.2a2 2 0 0 1 1.1 1.1z"/><path d="M21.9 2.1 10.9 13.1"/></svg> Send $103.00</button></div>
+
+</div>
+</body>
+</html>
