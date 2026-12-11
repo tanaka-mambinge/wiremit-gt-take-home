@@ -29,6 +29,7 @@ CREATE TABLE transfers (
                                 CHECK (status IN ('PENDING', 'PAID', 'FAILED', 'CANCELLED')),
     created_at   TIMESTAMPTZ    NOT NULL DEFAULT now(),
     status_changed_at TIMESTAMPTZ,
+    CHECK (fee = GREATEST(2.00, round(amount * 0.03, 2))),
     CHECK ((status = 'PENDING') = (status_changed_at IS NULL)),
     CHECK (status_changed_at >= created_at),
     -- can only send to your own recipients
