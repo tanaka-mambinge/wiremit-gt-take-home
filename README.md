@@ -2,6 +2,32 @@
 
 Customers send money in USD to recipients they have saved.
 
+## Contents
+
+- [Where I focused and why](#where-i-focused-and-why)
+- [Folders](#folders)
+- [Start the service](#start-the-service)
+- [Endpoints](#endpoints)
+- [Run the three queries](#run-the-three-queries)
+- [Run the tests](#run-the-tests)
+- [Assumptions](#assumptions)
+- [What I would do next](#what-i-would-do-next)
+
+## Where I focused and why
+
+I focused on the backend: the database, the fee calculation and the API. This service moves money, so
+being correct matters more than having many features.
+
+- **The database protects itself.** It rejects a transfer to another customer's saved person, an amount
+  outside the limits, an unknown status, and a total that isn't the amount plus the fee. A bug in the
+  code can't save any of these.
+- **Money is never a float.** It is `NUMERIC` in the database, `Decimal` in Python and text in responses.
+- **Cancelling is one statement** that only changes a `PENDING` transfer, so two requests at the same
+  time can't both succeed.
+- **Every rejected request says what is wrong,** field by field, and the tests cover those cases.
+
+I also built a [Flutter app](mobile/README.md) to show the API being used. The brief doesn't require it.
+
 ## Folders
 
 - `api/`: the FastAPI service, its tests and its Dockerfile. Inside `api/app/`:
@@ -47,8 +73,10 @@ docker compose down -v
 | `PATCH /transfers/{id}/cancel` | Cancels a pending transfer | `404`, `409` |
 | `GET /customers/{id}/transfers` | Lists newest first, optional `?status=PAID` | `400`, `404` |
 
-The mobile app also uses `GET /customers`, `GET` and `POST /customers/{id}/recipients`,
-`PATCH /customers/{id}/recipients/{recipientId}`, `GET /transfer-limits` and `POST /transfers/quote`.
+I added some endpoints the brief doesn't ask for. The mobile app uses `GET /customers`,
+`GET /customers/{id}/recipients`, `GET /transfer-limits` and `POST /transfers/quote`, which shows the
+fee without saving anything. `POST /customers/{id}/recipients` and
+`PATCH /customers/{id}/recipients/{recipientId}` add and edit saved people.
 
 Create a transfer:
 
@@ -90,6 +118,17 @@ GitHub Actions runs the same tests on every push.
 - A month starts at midnight on the 1st, Harare time.
 - A recipient belongs to one customer. The database stops a customer sending to another customer's recipient.
 - The fee is rounded to the nearest cent, with half a cent rounding up.
-
+- A customer can't send money to their own phone number.
 - Money is returned as text, such as `"103.00"`, so that no program rounds it as a float.
 - There is no sign-in, as the brief doesn't ask for one.
+
+## What I would do next
+
+1. **Add sign-in.** Today anyone who can reach the API can act as any customer.
+2. **Stop duplicate transfers.** If a reply is lost and the request is sent again, two transfers are
+   saved. The sender would give each transfer a unique key and the API would save it once.
+3. **Pay transfers out.** Nothing moves a transfer from `PENDING` to `PAID` or `FAILED` yet.
+4. **Check phone numbers properly.** The own-number check compares digits, so `077...` and `+263 77...`
+   count as different numbers.
+5. **Show the list a page at a time,** with a date filter, once customers have many transfers.
+6. **Use database migrations,** so the tables can change without starting again.
