@@ -11,6 +11,7 @@ This is my take on the transfers service: customers send money in USD to people 
 - [The endpoints](#the-endpoints)
 - [Assumptions I made](#assumptions-i-made)
 - [What I'd do next](#what-id-do-next)
+- [The app in use](#the-app-in-use)
 
 ## Where I put my effort
 
@@ -142,3 +143,7 @@ curl -X POST http://localhost:8000/transfers -H 'Content-Type: application/json'
 4. Check phone numbers properly: `077...` and `+263 77...` look different to my own-number check.
 5. Page the transfer list and add a date filter.
 6. Add database migrations.
+
+## The app in use
+
+<img src="docs/app-demo.webp" alt="Sending money in the app, cancelling the transfer and filtering the list" width="300">
