@@ -4,234 +4,568 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'api.dart';
 import 'ui.dart';
 
-const _statusLabels = {
-  'PENDING': 'Pending',
-  'PAID': 'Paid',
-  'FAILED': 'Failed',
-  'CANCELLED': 'Cancelled',
+const _statuses = {
+  'PENDING': (
+    'Pending',
+    Color(0xFF1B62C4),
+    LucideIcons.clock,
+    Color(0xFFE3EEFC),
+    Color(0xFF1B52A0),
+  ),
+  'PAID': (
+    'Paid',
+    Color(0xFF0E8A43),
+    LucideIcons.check,
+    Palette.tint,
+    Palette.greenText,
+  ),
+  'CANCELLED': (
+    'Cancelled',
+    Color(0xFF6C7972),
+    LucideIcons.x,
+    Palette.divider,
+    Palette.muted,
+  ),
+  'FAILED': (
+    'Failed',
+    Palette.error,
+    LucideIcons.exclamationMark,
+    Color(0xFFFDE3E0),
+    Palette.error,
+  ),
 };
 
-String _date(BuildContext context, Transfer transfer) =>
-    MaterialLocalizations.of(
-      context,
-    ).formatMediumDate(transfer.createdAt.toLocal());
+const _months = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
 
-class TransfersScreen extends StatefulWidget {
-  const TransfersScreen({
-    super.key,
-    required this.api,
-    required this.customerId,
-  });
+String _day(DateTime date) => '${date.day} ${_months[date.month - 1]}';
 
-  final TransfersApi api;
-  final int customerId;
+String _time(DateTime date) =>
+    '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+
+int transferTotal(Iterable<Transfer> transfers) => transfers.fold(
+  0,
+  (total, transfer) => total + centsOf(transfer.money.amount)!,
+);
+
+class TransfersHeader extends StatelessWidget {
+  const TransfersHeader({super.key, required this.transfers});
+  final List<Transfer> transfers;
 
   @override
-  State<TransfersScreen> createState() => _TransfersScreenState();
-}
-
-class _TransfersScreenState extends State<TransfersScreen> {
-  String _status = '';
-
-  @override
-  Widget build(BuildContext context) => DesignPage(
-    children: [
-      const PageTitle('Transfers'),
-      InputDecorator(
-        decoration: const InputDecoration(labelText: 'Status'),
-        child: DropdownButtonHideUnderline(
-          child: DropdownButton<String>(
-            isExpanded: true,
-            isDense: true,
-            value: _status,
-            icon: const Icon(LucideIcons.chevronDown),
-            items: [
-              const DropdownMenuItem(value: '', child: Text('All transfers')),
-              for (final entry in _statusLabels.entries)
-                DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+  Widget build(BuildContext context) => GreenHeader(
+    overlap: 26,
+    ringTop: -30,
+    ringRight: -70,
+    child: Padding(
+      padding: EdgeInsets.fromLTRB(20, topInset(context, 30), 20, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 18,
+        children: [
+          Text('Transfers', style: display(28, color: Colors.white)),
+          Row(
+            spacing: 10,
+            children: [
+              Expanded(
+                child: _tile('On its way', 'PENDING', LucideIcons.clock),
+              ),
+              Expanded(child: _tile('Paid', 'PAID', LucideIcons.check)),
             ],
-            onChanged: (status) => setState(() => _status = status!),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _tile(String label, String status, IconData icon) => Container(
+    decoration: BoxDecoration(
+      color: const Color(0x1AFFFFFF),
+      borderRadius: BorderRadius.circular(18),
+    ),
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 4,
+      children: [
+        Row(
+          spacing: 6,
+          children: [
+            Icon(icon, size: 14, color: Palette.mint),
+            Flexible(
+              child: Text(label, style: type(13, color: Palette.mint)),
+            ),
+          ],
+        ),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            dollars(
+              transferTotal(transfers.where((item) => item.status == status)),
+            ),
+            style: display(24, spacing: .02, height: 1.2, color: Colors.white),
           ),
         ),
-      ),
-      TransferFeed(
-        key: ValueKey(_status),
-        api: widget.api,
-        customerId: widget.customerId,
-        status: _status.isEmpty ? null : _status,
-      ),
-    ],
-  );
-}
-
-class TransferFeed extends StatelessWidget {
-  const TransferFeed({
-    super.key,
-    required this.api,
-    required this.customerId,
-    this.status,
-    this.sendAgain,
-  });
-
-  final TransfersApi api;
-  final int customerId;
-  final String? status;
-  final ValueChanged<Person>? sendAgain;
-
-  Future<({List<Transfer> transfers, List<Person> people})> _load() async {
-    final results = await Future.wait<Object>([
-      api.transfers(customerId, status: status),
-      api.recipients(customerId),
-    ]);
-    return (
-      transfers: results[0] as List<Transfer>,
-      people: results[1] as List<Person>,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) => LoadPanel(
-    load: _load,
-    builder: (data, reload) {
-      final byId = {for (final person in data.people) person.id: person};
-      final pinned = data.people.where((person) => person.pinned);
-      final rows = sendAgain == null ? data.transfers : data.transfers.take(3);
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (sendAgain != null && pinned.isNotEmpty) ...[
-            const _SectionLabel('Send again'),
-            ListGroup(
-              children: [
-                for (final person in pinned)
-                  PersonRow(person, onTap: () => sendAgain!(person)),
-              ],
-            ),
-            const SizedBox(height: 16),
-          ],
-          if (sendAgain != null) const _SectionLabel('Recent activity'),
-          if (rows.isEmpty)
-            Text(
-              status == null
-                  ? 'No transfers yet.'
-                  : 'No transfers with this status.',
-            )
-          else
-            ListGroup(
-              children: [
-                for (final transfer in rows)
-                  _TransferRow(
-                    key: ValueKey(transfer.id),
-                    transfer: transfer,
-                    person: byId[transfer.recipientId],
-                    onTap: () async {
-                      await openPage<void>(
-                        context,
-                        TransferDetail(api: api, id: transfer.id, people: byId),
-                      );
-                      reload();
-                    },
-                  ),
-              ],
-            ),
-        ],
-      );
-    },
-  );
-}
-
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Text(
-      label,
-      style: const TextStyle(
-        fontSize: 13,
-        fontWeight: FontWeight.w700,
-        color: Palette.muted,
-      ),
-    ),
-  );
-}
-
-class _TransferRow extends StatelessWidget {
-  const _TransferRow({
-    super.key,
-    required this.transfer,
-    required this.person,
-    required this.onTap,
-  });
-
-  final Transfer transfer;
-  final Person? person;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => ListTile(
-    minTileHeight: 72,
-    onTap: onTap,
-    leading: person == null
-        ? const CircleAvatar(child: Icon(LucideIcons.userRound))
-        : Avatar(person!),
-    title: Text(
-      person?.fullName ?? 'Recipient unavailable',
-      style: const TextStyle(fontWeight: FontWeight.w700),
-    ),
-    subtitle: Text(
-      _date(context, transfer),
-      style: const TextStyle(color: Palette.muted),
-    ),
-    trailing: Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Text(
-          '${transfer.money.amount} USD',
-          style: const TextStyle(fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 4),
-        _StatusChip(transfer.status),
       ],
     ),
   );
 }
 
-class _StatusChip extends StatelessWidget {
-  const _StatusChip(this.status);
-
-  final String status;
+class StatusFilters extends StatelessWidget {
+  const StatusFilters(this.selected, this.onSelect, {super.key});
+  final String selected;
+  final ValueChanged<String> onSelect;
 
   @override
-  Widget build(BuildContext context) {
-    final (background, foreground) = switch (status) {
-      'PENDING' => (const Color(0xFFE4EEFB), const Color(0xFF1D4F8C)),
-      'PAID' => (const Color(0xFFE1F4E8), const Color(0xFF0C6A34)),
-      'FAILED' => (const Color(0xFFFDE3E0), Palette.error),
-      _ => (const Color(0xFFECEFED), Palette.muted),
-    };
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        child: Text(
-          _statusLabels[status] ?? status,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: foreground,
+  Widget build(BuildContext context) => Surface(
+    raised: true,
+    radius: 17,
+    padding: const EdgeInsets.all(5),
+    child: Row(
+      spacing: 2,
+      children: [
+        _choice('', 'All', LucideIcons.list),
+        for (final status in _statuses.entries)
+          _choice(status.key, status.value.$1, status.value.$3),
+      ],
+    ),
+  );
+
+  Widget _choice(String status, String label, IconData icon) {
+    final isSelected = selected == status;
+    final color = isSelected ? Colors.white : const Color(0xFF4D5F55);
+    return Expanded(
+      flex: status == 'CANCELLED' ? 5 : 4,
+      child: Semantics(
+        button: true,
+        selected: isSelected,
+        child: Material(
+          color: isSelected ? Palette.deep : Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => onSelect(status),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Column(
+                spacing: 4,
+                children: [
+                  Icon(icon, size: 18, color: color),
+                  Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: type(12.5, weight: FontWeight.w700, color: color),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+class TransferFeed extends StatelessWidget {
+  const TransferFeed({
+    super.key,
+    required this.transfers,
+    required this.people,
+    required this.open,
+    required this.recent,
+    required this.status,
+  });
+
+  final List<Transfer> transfers;
+  final Map<int, Person> people;
+  final ValueChanged<Transfer> open;
+  final bool recent;
+  final String status;
+
+  Widget _list(Iterable<Transfer> items, DateTime now) => ListGroup(
+    children: [
+      for (final item in items)
+        _TransferRow(item, people[item.recipientId], now, () => open(item)),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    if (transfers.isEmpty) return const BlankCard('No transfers yet.');
+    if (recent) return _list(transfers.take(3), now);
+    final items = status.isEmpty
+        ? transfers
+        : transfers.where((item) => item.status == status);
+    if (items.isEmpty) return const BlankCard('No transfers with this status.');
+    final today = items.where(
+      (item) => DateUtils.isSameDay(item.createdAt.toLocal(), now),
+    );
+    final earlier = items.where(
+      (item) => !DateUtils.isSameDay(item.createdAt.toLocal(), now),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        if (today.isNotEmpty) ...[
+          const SectionLabel('Today'),
+          _list(today, now),
+        ],
+        if (earlier.isNotEmpty) ...[
+          const SectionLabel('Earlier'),
+          _list(earlier, now),
+        ],
+      ],
+    );
+  }
+}
+
+class _TransferRow extends StatelessWidget {
+  const _TransferRow(this.transfer, this.person, this.now, this.onTap);
+  final Transfer transfer;
+  final Person? person;
+  final DateTime now;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final (label, color, icon, _, _) = _statuses[transfer.status]!;
+    final date = transfer.createdAt.toLocal();
+    final struck =
+        transfer.status == 'CANCELLED' || transfer.status == 'FAILED';
+    return InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 70),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          child: LayoutBuilder(
+            builder: (context, bounds) => Row(
+              spacing: 12,
+              children: [
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Avatar(person, size: 46),
+                    Positioned(
+                      right: -3,
+                      bottom: -3,
+                      child: Container(
+                        width: 20,
+                        height: 20,
+                        decoration: BoxDecoration(
+                          color: color,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 2),
+                        ),
+                        child: Icon(icon, size: 12, color: Colors.white),
+                      ),
+                    ),
+                  ],
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 2,
+                    children: [
+                      Text(
+                        person?.fullName ?? 'Recipient unavailable',
+                        style: type(15, weight: FontWeight.w700),
+                      ),
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: label,
+                              style: type(
+                                13,
+                                weight: FontWeight.w700,
+                                color: color,
+                              ),
+                            ),
+                            TextSpan(
+                              text:
+                                  ', ${DateUtils.isSameDay(date, now) ? _time(date) : _day(date)}',
+                            ),
+                          ],
+                        ),
+                        style: type(13, color: Palette.muted),
+                      ),
+                    ],
+                  ),
+                ),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: bounds.maxWidth * .36),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      moneyText(transfer.money.amount),
+                      style:
+                          type(
+                            17,
+                            weight: FontWeight.w800,
+                            color: struck ? Palette.faint : Palette.ink,
+                          ).copyWith(
+                            decoration: struck
+                                ? TextDecoration.lineThrough
+                                : null,
+                            decorationColor: Palette.faint,
+                          ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class AmountLine extends StatelessWidget {
+  const AmountLine(
+    this.label,
+    this.value, {
+    super.key,
+    this.size = 14,
+    this.weight = FontWeight.w700,
+    this.note,
+    this.heading = false,
+    this.darkLabel = false,
+  });
+
+  final String label;
+  final String value;
+  final double size;
+  final FontWeight weight;
+  final String? note;
+  final bool heading;
+  final bool darkLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final labelColor = darkLabel ? Palette.ink : Palette.muted;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      spacing: 12,
+      children: [
+        Flexible(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 2,
+            children: [
+              Text(
+                label,
+                style: heading
+                    ? display(
+                        size,
+                        color: labelColor,
+                        spacing: 0,
+                        weight: FontWeight.w700,
+                      )
+                    : type(size, color: labelColor),
+              ),
+              if (note != null)
+                Text(note!, style: type(12.5, color: labelColor)),
+            ],
+          ),
+        ),
+        Flexible(
+          child: Text(
+            value,
+            style: heading
+                ? display(size, spacing: 0)
+                : type(size, weight: weight),
+            textAlign: TextAlign.right,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class Receipt extends StatelessWidget {
+  const Receipt({
+    super.key,
+    required this.transfer,
+    required this.customer,
+    required this.person,
+    this.sent = false,
+  });
+
+  final Transfer transfer;
+  final Person customer;
+  final Person? person;
+  final bool sent;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = person?.fullName ?? 'Recipient unavailable';
+    final money = transfer.money;
+    final date = transfer.createdAt.toLocal();
+    final (label, _, icon, background, foreground) =
+        _statuses[transfer.status]!;
+    final pending = transfer.status == 'PENDING';
+    final amount = FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(
+        moneyText(money.amount),
+        style: display(44, spacing: .03, height: 1.1),
+      ),
+    );
+    return CustomPaint(
+      painter: const _ReceiptPaper(),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(22, 26, 22, 28),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 14,
+          children: [
+            if (sent) ...[
+              Column(
+                spacing: 8,
+                children: [
+                  CircleAvatar(
+                    radius: 28,
+                    backgroundColor: pending ? Palette.tint : background,
+                    child: Icon(
+                      icon,
+                      size: 28,
+                      color: pending ? Palette.greenText : foreground,
+                    ),
+                  ),
+                  Text(
+                    'Your transfer is ${label.toLowerCase()}',
+                    style: display(22),
+                    textAlign: TextAlign.center,
+                  ),
+                  if (pending)
+                    Text(
+                      'You can still cancel it while it is pending.',
+                      style: type(13, color: Palette.muted),
+                      textAlign: TextAlign.center,
+                    ),
+                ],
+              ),
+              const DashedRule(),
+              Column(
+                children: [
+                  amount,
+                  Text(
+                    'to $name',
+                    style: type(14, color: Palette.muted),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
+            ] else
+              Column(
+                spacing: 8,
+                children: [
+                  Avatar(person, size: 56),
+                  Text(
+                    name,
+                    style: type(17, weight: FontWeight.w700),
+                    textAlign: TextAlign.center,
+                  ),
+                  amount,
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: background,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 3,
+                      ),
+                      child: Text(
+                        label,
+                        style: type(
+                          12,
+                          color: foreground,
+                          weight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            const DashedRule(),
+            Column(
+              spacing: 10,
+              children: [
+                AmountLine('Amount', moneyText(money.amount)),
+                AmountLine('Transfer fee', moneyText(money.fee)),
+                AmountLine('Total', moneyText(money.total), size: 18),
+              ],
+            ),
+            const DashedRule(),
+            Column(
+              spacing: 10,
+              children: [
+                AmountLine('Phone', person?.displayPhone ?? 'Unavailable'),
+                AmountLine('From', customer.fullName),
+                AmountLine(
+                  'Date',
+                  '${_day(date)} ${date.year}, ${_time(date)}',
+                ),
+                AmountLine('Transfer number', '${transfer.id}'),
+              ],
+            ),
+            const DashedRule(),
+            const SizedBox(
+              height: 34,
+              child: Center(child: WiremitLogo(receipt: true)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ReceiptPaper extends CustomPainter {
+  const _ReceiptPaper();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final step = size.width / 35;
+    final paper = Path()..moveTo(0, 10);
+    for (var i = 1; i <= 35; i++) {
+      paper.lineTo(i * step, i.isOdd ? 0 : 10);
+    }
+    for (var i = 35; i >= 0; i--) {
+      paper.lineTo(i * step, size.height - (i.isOdd ? 0 : 10));
+    }
+    paper.close();
+    canvas.drawPath(
+      paper.shift(const Offset(0, 14)),
+      Paint()
+        ..color = const Color(0x24082618)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 22),
+    );
+    canvas.drawPath(paper, Paint()..color = Colors.white);
+  }
+
+  @override
+  bool shouldRepaint(_ReceiptPaper oldDelegate) => false;
 }
 
 class TransferDetail extends StatefulWidget {
@@ -239,23 +573,33 @@ class TransferDetail extends StatefulWidget {
     super.key,
     required this.api,
     required this.id,
-    required this.people,
+    required this.customer,
+    required this.person,
   });
 
   final TransfersApi api;
   final int id;
-  final Map<int, Person> people;
+  final Person customer;
+  final Person? person;
 
   @override
   State<TransferDetail> createState() => _TransferDetailState();
 }
 
 class _TransferDetailState extends State<TransferDetail> {
-  Transfer? _updated;
+  late Future<Transfer> _transfer = widget.api.transfer(widget.id);
   bool _busy = false;
   String? _error;
 
-  Future<void> _cancel(VoidCallback reload) async {
+  void _reload() {
+    final future = widget.api.transfer(widget.id);
+    setState(() {
+      _transfer = future;
+    });
+  }
+
+  Future<void> _cancel() async {
+    if (_busy) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -263,28 +607,32 @@ class _TransferDetailState extends State<TransferDetail> {
         content: const Text('The money will no longer be sent.'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
+            onPressed: () => Navigator.pop(context, false),
             child: const Text('Keep transfer'),
           ),
           TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
+            onPressed: () => Navigator.pop(context, true),
             child: const Text('Yes, cancel transfer'),
           ),
         ],
       ),
     );
-    if (!mounted || confirmed != true) return;
+    if (!mounted || confirmed != true || _busy) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
       final transfer = await widget.api.cancel(widget.id);
-      if (mounted) setState(() => _updated = transfer);
+      if (mounted) {
+        setState(() {
+          _transfer = Future.value(transfer);
+        });
+      }
     } on ApiError catch (error) {
       if (mounted) {
-        setState(() => _error = error.otherThan());
-        reload();
+        setState(() => _error = error.displayMessage);
+        _reload();
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -295,52 +643,57 @@ class _TransferDetailState extends State<TransferDetail> {
   Widget build(BuildContext context) => PopScope(
     canPop: !_busy,
     child: Scaffold(
-      body: DesignPage(
-        back: () => goBack(context),
-        children: [
-          const PageTitle('Transfer details'),
-          LoadPanel(
-            load: () => widget.api.transfer(widget.id),
-            builder: (original, reload) {
-              final transfer = _updated ?? original;
-              final person = widget.people[transfer.recipientId];
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: _StatusChip(transfer.status),
-                  ),
-                  const SizedBox(height: 12),
-                  ListGroup(
-                    children: [
-                      InfoRow(
-                        'To',
-                        person?.fullName ?? 'Recipient unavailable',
-                      ),
-                      InfoRow('Date', _date(context, transfer)),
-                      InfoRow('Amount', '${transfer.money.amount} USD'),
-                      InfoRow('Transfer fee', '${transfer.money.fee} USD'),
-                      InfoRow('Total', '${transfer.money.total} USD'),
-                    ],
-                  ),
-                  if (transfer.status == 'PENDING') ...[
-                    const SizedBox(height: 16),
-                    OutlinedButton(
-                      onPressed: _busy ? null : () => _cancel(reload),
-                      child: const Text('Cancel transfer'),
+      body: FutureBuilder<Transfer>(
+        future: _transfer,
+        builder: (context, snapshot) {
+          final transfer = snapshot.data;
+          return DesignPage(
+            footer: transfer?.status == 'PENDING'
+                ? PageFoot(
+                    PageButton(
+                      _busy ? 'Cancelling…' : 'Cancel transfer',
+                      outlined: true,
+                      onPressed:
+                          _busy ||
+                              snapshot.connectionState != ConnectionState.done
+                          ? null
+                          : _cancel,
                     ),
+                  )
+                : null,
+            children: [
+              PageTop(
+                () => Navigator.maybePop(context),
+                title: 'Transfer details',
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 12,
+                  children: [
+                    if (snapshot.hasError)
+                      Problem(
+                        snapshot.error is ApiError
+                            ? (snapshot.error as ApiError).displayMessage
+                            : "Couldn't load the transfer.",
+                        retry: _reload,
+                      )
+                    else if (transfer == null)
+                      const Loading()
+                    else
+                      Receipt(
+                        transfer: transfer,
+                        customer: widget.customer,
+                        person: widget.person,
+                      ),
+                    if (_error != null) Problem(_error!),
                   ],
-                  if (_busy) ...[
-                    const SizedBox(height: 12),
-                    const Skeleton(rows: 1),
-                  ],
-                ],
-              );
-            },
-          ),
-          if (_error != null) Problem(_error!),
-        ],
+                ),
+              ),
+            ],
+          );
+        },
       ),
     ),
   );

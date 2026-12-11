@@ -1,6 +1,6 @@
 # Wiremit app
 
-Android app for the transfers service: send money, cancel a pending transfer and manage saved people.
+Android app for the transfers service: send money, cancel a pending transfer and browse saved people.
 There is no sign-in, so the app first asks which sample customer is using it.
 
 ## Run it

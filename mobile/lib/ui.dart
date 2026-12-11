@@ -1,4 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'api.dart';
@@ -9,33 +13,61 @@ abstract final class Palette {
   static const muted = Color(0xFF5B6B63);
   static const faint = Color(0xFF8A9A92);
   static const line = Color(0xFFE3E9E5);
+  static const divider = Color(0xFFEEF2EF);
   static const lineStrong = Color(0xFFD3DDD7);
   static const deep = Color(0xFF0E3B26);
-  static const green = Color(0xFF12A150);
+  static const green = Color(0xFF2FD067);
   static const greenText = Color(0xFF0E7A3C);
   static const tint = Color(0xFFDDF5E6);
-  static const error = Color(0xFFB3261E);
-
-  static const avatarColours = [
-    (Color(0xFFFFE7B3), Color(0xFF6B4200)),
-    (Color(0xFFD6E8FF), Color(0xFF0B4682)),
-    (Color(0xFFFFD8CF), Color(0xFF7D2412)),
-    (Color(0xFFE4DCFF), Color(0xFF43308A)),
-    (Color(0xFFD3F0E4), Color(0xFF0D5A3F)),
-  ];
+  static const mint = Color(0xFFBFE3CD);
+  static const error = Color(0xFFC0362A);
 }
 
+const cardShadow = [
+  BoxShadow(
+    color: Color(0x8C082618),
+    offset: Offset(0, 18),
+    blurRadius: 34,
+    spreadRadius: -24,
+  ),
+];
+const gutter = EdgeInsets.symmetric(horizontal: 20);
+
+TextStyle type(
+  double size, {
+  FontWeight weight = FontWeight.w400,
+  Color color = Palette.ink,
+}) => GoogleFonts.figtree(
+  fontSize: size,
+  fontWeight: weight,
+  color: color,
+  height: 1.2,
+  letterSpacing: 0,
+);
+
+TextStyle display(
+  double size, {
+  Color color = Palette.ink,
+  double spacing = .025,
+  double height = 1.15,
+  FontWeight weight = FontWeight.w800,
+}) =>
+    GoogleFonts.bricolageGrotesque(
+      fontSize: size,
+      color: color,
+      height: height,
+      letterSpacing: -size * spacing,
+    ).copyWith(
+      fontWeight: weight,
+      fontVariations: [
+        FontVariation('wght', weight.value.toDouble()),
+        FontVariation('opsz', size.clamp(12.0, 96.0)),
+      ],
+    );
+
 ThemeData appTheme() {
-  const shape = RoundedRectangleBorder(
-    borderRadius: BorderRadius.all(Radius.circular(16)),
-  );
-  const buttonText = TextStyle(fontSize: 16, fontWeight: FontWeight.w700);
-  const fieldBorder = OutlineInputBorder(
-    borderRadius: BorderRadius.all(Radius.circular(14)),
-    borderSide: BorderSide(color: Palette.lineStrong),
-  );
-  return ThemeData(
-    fontFamily: 'PlusJakartaSans',
+  GoogleFonts.config.allowRuntimeFetching = false;
+  final theme = ThemeData(
     scaffoldBackgroundColor: Palette.page,
     colorScheme: ColorScheme.fromSeed(
       seedColor: Palette.green,
@@ -44,148 +76,412 @@ ThemeData appTheme() {
       onSurface: Palette.ink,
       error: Palette.error,
     ),
-    filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(
-        minimumSize: const Size(0, 54),
-        shape: shape,
-        textStyle: buttonText,
-      ),
-    ),
-    outlinedButtonTheme: OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(
-        backgroundColor: Colors.white,
-        minimumSize: const Size(0, 54),
-        side: const BorderSide(color: Palette.lineStrong),
-        shape: shape,
-        textStyle: buttonText,
-      ),
-    ),
-    inputDecorationTheme: const InputDecorationTheme(
-      filled: true,
-      fillColor: Colors.white,
-      border: fieldBorder,
-      enabledBorder: fieldBorder,
-      errorMaxLines: 5,
-      helperMaxLines: 3,
-    ),
-    navigationBarTheme: NavigationBarThemeData(
-      height: 72,
-      backgroundColor: Colors.white,
-      indicatorColor: Palette.tint,
-      labelTextStyle: WidgetStateProperty.resolveWith(
-        (states) => TextStyle(
-          fontSize: 12,
-          fontWeight: states.contains(WidgetState.selected)
-              ? FontWeight.w800
-              : FontWeight.w600,
-        ),
-      ),
-    ),
+  );
+  return theme.copyWith(
+    textTheme: GoogleFonts.figtreeTextTheme(theme.textTheme),
   );
 }
 
-class DesignPage extends StatelessWidget {
-  const DesignPage({super.key, required this.children, this.back, this.footer});
+double topInset(BuildContext context, double design) =>
+    math.max(design, MediaQuery.paddingOf(context).top);
+
+class DesignPage extends StatefulWidget {
+  const DesignPage({
+    super.key,
+    required this.children,
+    this.footer,
+    this.lightIcons = false,
+  });
 
   final List<Widget> children;
-  final VoidCallback? back;
   final Widget? footer;
+  final bool lightIcons;
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    child: Column(
-      children: [
-        if (back != null)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-              child: IconButton(
-                tooltip: 'Back',
-                onPressed: back,
-                icon: const Icon(LucideIcons.chevronLeft),
-              ),
+  State<DesignPage> createState() => _DesignPageState();
+}
+
+class _DesignPageState extends State<DesignPage> {
+  bool _scrolled = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final light = widget.lightIcons;
+    final statusHeight = MediaQuery.paddingOf(context).top;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: light ? Brightness.light : Brightness.dark,
+        statusBarBrightness: light ? Brightness.dark : Brightness.light,
+        systemStatusBarContrastEnforced: false,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarIconBrightness: Brightness.dark,
+        systemNavigationBarContrastEnforced: false,
+      ),
+      child: Stack(
+        children: [
+          SafeArea(
+            top: false,
+            child: Column(
+              children: [
+                Expanded(
+                  child: NotificationListener<ScrollNotification>(
+                    onNotification: (event) {
+                      if (event.depth == 0) {
+                        final scrolled = event.metrics.pixels > 0;
+                        if (scrolled != _scrolled) {
+                          setState(() => _scrolled = scrolled);
+                        }
+                      }
+                      return false;
+                    },
+                    child: ListView(
+                      padding: const EdgeInsets.only(bottom: 20),
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      children: widget.children,
+                    ),
+                  ),
+                ),
+                ?widget.footer,
+              ],
             ),
           ),
-        Expanded(
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(20, back == null ? 24 : 4, 20, 20),
-            children: [
-              for (final (index, child) in children.indexed) ...[
-                if (index > 0) const SizedBox(height: 16),
-                child,
-              ],
-            ],
+          if (_scrolled && statusHeight > 0)
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              height: statusHeight,
+              child: IgnorePointer(
+                child: ColoredBox(color: light ? Palette.deep : Palette.page),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class GreenHeader extends StatelessWidget {
+  const GreenHeader({
+    super.key,
+    required this.child,
+    required this.overlap,
+    required this.ringTop,
+    this.ringRight = -60,
+  });
+
+  final Widget child;
+  final double overlap;
+  final double ringTop;
+  final double ringRight;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    clipBehavior: Clip.none,
+    children: [
+      Positioned.fill(
+        bottom: -overlap,
+        child: ClipRRect(
+          borderRadius: const BorderRadius.vertical(
+            bottom: Radius.circular(32),
+          ),
+          child: LayoutBuilder(
+            builder: (context, bounds) {
+              const dx = .422618;
+              const dy = .906308;
+              final length = dx * bounds.maxWidth + dy * bounds.maxHeight;
+              final end = Alignment(
+                dx * length / bounds.maxWidth,
+                dy * length / bounds.maxHeight,
+              );
+              return DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: -end,
+                    end: end,
+                    colors: const [Color(0xFF145236), Color(0xFF08291A)],
+                  ),
+                ),
+                child: Stack(
+                  children: [
+                    Positioned(
+                      top: ringTop + 2,
+                      right: ringRight,
+                      child: const CustomPaint(
+                        size: Size(230, 186.19),
+                        painter: _Rings(mark: false),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
           ),
         ),
-        if (footer != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-            child: SizedBox(width: double.infinity, child: footer),
+      ),
+      child,
+    ],
+  );
+}
+
+class _Rings extends CustomPainter {
+  const _Rings({required this.mark});
+  final bool mark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 42, size.height / 34);
+    final paint = Paint()
+      ..color = Palette.green.withValues(alpha: mark ? 1 : .16)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = mark ? 2.2 : 1.1;
+    canvas.drawCircle(const Offset(17, 17), 15, paint);
+    final second = Path()
+      ..moveTo(22, 3.6)
+      ..arcToPoint(
+        const Offset(22, 30.4),
+        radius: const Radius.circular(15),
+        largeArc: true,
+      );
+    if (mark) {
+      paint
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
+      second
+        ..moveTo(11, 17)
+        ..lineTo(11, 11)
+        ..lineTo(17, 11)
+        ..moveTo(11, 11)
+        ..lineTo(23, 23)
+        ..moveTo(23, 17)
+        ..lineTo(23, 23)
+        ..lineTo(17, 23);
+    }
+    canvas.drawPath(second, paint);
+  }
+
+  @override
+  bool shouldRepaint(_Rings oldDelegate) => mark != oldDelegate.mark;
+}
+
+class WiremitLogo extends StatelessWidget {
+  const WiremitLogo({super.key, this.receipt = false});
+  final bool receipt;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Wiremit',
+    excludeSemantics: true,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ClipRect(
+          child: CustomPaint(
+            size: Size(receipt ? 33.6 : 42, receipt ? 27.2 : 34),
+            painter: const _Rings(mark: true),
           ),
+        ),
+        SizedBox(width: receipt ? 8 : 10),
+        Text(
+          'wiremit',
+          style: TextStyle(
+            fontFamily: 'PlusJakartaSans',
+            fontWeight: FontWeight.w800,
+            fontSize: receipt ? 19.2 : 24,
+            letterSpacing: receipt ? -.576 : -.72,
+            color: receipt ? const Color(0xFF0A2540) : Colors.white,
+          ),
+        ),
       ],
     ),
   );
 }
 
-class PageTitle extends StatelessWidget {
-  const PageTitle(this.title, {super.key});
-
-  final String title;
+class BackControl extends StatelessWidget {
+  const BackControl(this.onPressed, {super.key, this.light = false});
+  final VoidCallback onPressed;
+  final bool light;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    header: true,
-    child: Text(
-      title,
-      style: const TextStyle(
-        fontSize: 26,
-        fontWeight: FontWeight.w800,
-        letterSpacing: -0.65,
-        height: 1.15,
-      ),
+  Widget build(BuildContext context) => IconButton(
+    tooltip: 'Back',
+    onPressed: onPressed,
+    icon: Icon(
+      LucideIcons.arrowLeft,
+      size: 22,
+      color: light ? Colors.white : Palette.ink,
+    ),
+    style: IconButton.styleFrom(
+      fixedSize: const Size.square(44),
+      minimumSize: const Size.square(44),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      padding: EdgeInsets.zero,
     ),
   );
 }
 
-class WiremitLogo extends StatelessWidget {
-  const WiremitLogo({super.key});
+class PageTop extends StatelessWidget {
+  const PageTop(this.back, {super.key, this.title});
+  final VoidCallback back;
+  final String? title;
 
   @override
-  Widget build(BuildContext context) => Image.asset(
-    'assets/wiremit-logo.png',
-    width: 120,
-    height: 32,
-    fit: BoxFit.contain,
-    semanticLabel: 'Wiremit',
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.fromLTRB(
+      10,
+      math.max(16, MediaQuery.paddingOf(context).top - 8),
+      10,
+      10,
+    ),
+    child: Row(
+      children: [
+        BackControl(back),
+        if (title != null) ...[
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(title!, style: type(16, weight: FontWeight.w700)),
+          ),
+        ],
+      ],
+    ),
   );
 }
 
-class Avatar extends StatelessWidget {
-  const Avatar(this.person, {super.key, this.size = 42});
+class PageButton extends StatelessWidget {
+  const PageButton(
+    this.label, {
+    super.key,
+    this.onPressed,
+    this.icon,
+    this.bright = false,
+    this.outlined = false,
+  });
 
-  final Person person;
-  final double size;
+  final String label;
+  final VoidCallback? onPressed;
+  final IconData? icon;
+  final bool bright;
+  final bool outlined;
 
   @override
   Widget build(BuildContext context) {
-    final (bg, fg) =
-        Palette.avatarColours[person.id % Palette.avatarColours.length];
-    final initials = person.fullName
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((part) => part.isNotEmpty)
-        .take(2)
-        .map((part) => String.fromCharCode(part.runes.first).toUpperCase())
-        .join();
-    return ExcludeSemantics(
-      child: CircleAvatar(
+    final content = Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        if (icon != null) ...[Icon(icon, size: 20), const SizedBox(width: 8)],
+        Flexible(child: Text(label, textAlign: TextAlign.center)),
+      ],
+    );
+    const shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.all(Radius.circular(16)),
+    );
+    return outlined
+        ? OutlinedButton(
+            onPressed: onPressed,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(double.infinity, 54),
+              shape: shape,
+              side: const BorderSide(color: Color(0xFFCFD9D3), width: 1.5),
+              backgroundColor: Colors.white,
+              foregroundColor: Palette.deep,
+              textStyle: type(16, weight: FontWeight.w700),
+            ),
+            child: content,
+          )
+        : FilledButton(
+            onPressed: onPressed,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(double.infinity, 54),
+              shape: shape,
+              backgroundColor: bright ? Palette.green : Palette.deep,
+              foregroundColor: bright ? const Color(0xFF06251A) : Colors.white,
+              textStyle: type(16, weight: FontWeight.w700),
+            ),
+            child: content,
+          );
+  }
+}
+
+class PageFoot extends StatelessWidget {
+  const PageFoot(this.child, {super.key});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      Padding(padding: const EdgeInsets.fromLTRB(20, 12, 20, 24), child: child);
+}
+
+class Avatar extends StatelessWidget {
+  const Avatar(
+    this.person, {
+    super.key,
+    required this.size,
+    this.customer = false,
+  });
+  final Person? person;
+  final double size;
+  final bool customer;
+
+  @override
+  Widget build(BuildContext context) {
+    final id = person?.id;
+    if (id == null) {
+      return CircleAvatar(
         radius: size / 2,
-        backgroundColor: bg,
-        foregroundColor: fg,
-        child: Text(
-          initials,
-          style: TextStyle(fontSize: size * .33, fontWeight: FontWeight.w800),
+        backgroundColor: Palette.tint,
+        child: Icon(LucideIcons.userRound, size: size / 2, color: Palette.deep),
+      );
+    }
+    final number = ((id + (customer ? -1 : 3)) % 8) + 1;
+    return ClipOval(
+      child: Image.asset(
+        'assets/avatars/avatar-$number.png',
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+      ),
+    );
+  }
+}
+
+class Surface extends StatelessWidget {
+  const Surface({
+    super.key,
+    required this.child,
+    this.padding = EdgeInsets.zero,
+    this.radius = 20,
+    this.raised = false,
+    this.onTap,
+  });
+
+  final Widget child;
+  final EdgeInsets padding;
+  final double radius;
+  final bool raised;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final corners = BorderRadius.circular(radius);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: corners,
+        boxShadow: raised ? cardShadow : null,
+      ),
+      child: Material(
+        color: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: corners,
+          side: raised
+              ? BorderSide.none
+              : const BorderSide(color: Palette.line),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(padding: padding, child: child),
         ),
       ),
     );
@@ -194,137 +490,95 @@ class Avatar extends StatelessWidget {
 
 class ListGroup extends StatelessWidget {
   const ListGroup({super.key, required this.children});
-
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: Colors.white,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(20),
-      side: const BorderSide(color: Palette.line),
-    ),
-    clipBehavior: Clip.antiAlias,
+  Widget build(BuildContext context) => Surface(
+    padding: const EdgeInsets.all(1),
     child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final (index, child) in children.indexed) ...[
-          if (index > 0) const Divider(height: 1, color: Palette.line),
-          child,
+        for (var i = 0; i < children.length; i++) ...[
+          if (i > 0)
+            const Divider(height: 1, thickness: 1, color: Palette.divider),
+          children[i],
         ],
       ],
     ),
   );
 }
 
-class PersonRow extends StatelessWidget {
-  const PersonRow(this.person, {super.key, this.onTap});
-
-  final Person person;
-  final VoidCallback? onTap;
+class SectionLabel extends StatelessWidget {
+  const SectionLabel(this.label, {super.key});
+  final String label;
 
   @override
-  Widget build(BuildContext context) => ListTile(
-    minTileHeight: 64,
-    leading: Avatar(person),
-    title: Text(
-      person.fullName,
-      style: const TextStyle(fontWeight: FontWeight.w700),
-    ),
-    subtitle: Text(person.phone, style: const TextStyle(color: Palette.muted)),
-    trailing: onTap == null
-        ? null
-        : Icon(
-            person.pinned ? LucideIcons.pin : LucideIcons.chevronRight,
-            color: Palette.muted,
-            size: 20,
-          ),
-    onTap: onTap,
+  Widget build(BuildContext context) => Text(
+    label,
+    style: type(13, weight: FontWeight.w700, color: Palette.muted),
   );
 }
 
-class InfoRow extends StatelessWidget {
-  const InfoRow(this.label, this.value, {super.key, this.error});
-
-  final String label;
-  final String value;
-  final String? error;
+class BlankCard extends StatelessWidget {
+  const BlankCard(this.message, {super.key});
+  final String message;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: const TextStyle(color: Palette.muted, fontSize: 13)),
-        const SizedBox(height: 4),
-        Text(
-          value,
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-        ),
-        if (error != null) Problem(error!),
-      ],
-    ),
+  Widget build(BuildContext context) => Surface(
+    padding: const EdgeInsets.all(18),
+    child: Text(message, style: type(14, color: Palette.muted)),
   );
 }
 
 class Problem extends StatelessWidget {
-  const Problem(this.message, {super.key});
-
+  const Problem(this.message, {super.key, this.retry});
   final String message;
+  final VoidCallback? retry;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    liveRegion: true,
-    child: Text(message, style: const TextStyle(color: Palette.error)),
+  Widget build(BuildContext context) => Surface(
+    padding: const EdgeInsets.all(16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          message,
+          style: type(14, color: Palette.error),
+          semanticsLabel: message,
+        ),
+        if (retry != null)
+          TextButton(onPressed: retry, child: const Text('Try again')),
+      ],
+    ),
   );
 }
 
-class Skeleton extends StatelessWidget {
-  const Skeleton({super.key, this.rows = 3});
-
-  final int rows;
+class Loading extends StatelessWidget {
+  const Loading({super.key});
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    label: 'Loading',
-    child: ListGroup(
-      children: [
-        for (var i = 0; i < rows; i++)
-          const Padding(
-            padding: EdgeInsets.all(14),
-            child: Row(
-              children: [
-                CircleAvatar(radius: 20, backgroundColor: Palette.line),
-                SizedBox(width: 12),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(
-                      width: 112,
-                      height: 13,
-                      child: ColoredBox(color: Palette.line),
-                    ),
-                    SizedBox(height: 6),
-                    SizedBox(
-                      width: 74,
-                      height: 10,
-                      child: ColoredBox(color: Palette.line),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-      ],
+  Widget build(BuildContext context) => const Surface(
+    padding: EdgeInsets.all(18),
+    child: Center(
+      child: SizedBox.square(
+        dimension: 24,
+        child: CircularProgressIndicator(
+          strokeWidth: 2,
+          semanticsLabel: 'Loading',
+        ),
+      ),
     ),
   );
 }
 
 class LoadPanel<T> extends StatefulWidget {
-  const LoadPanel({super.key, required this.load, required this.builder});
-
+  const LoadPanel({
+    super.key,
+    required this.load,
+    required this.builder,
+    this.placeholder,
+  });
   final Future<T> Function() load;
+  final Widget Function(Widget panel)? placeholder;
   final Widget Function(T data, VoidCallback reload) builder;
 
   @override
@@ -347,22 +601,15 @@ class _LoadPanelState<T> extends State<LoadPanel<T>> {
     future: _future,
     builder: (context, snapshot) {
       if (snapshot.connectionState != ConnectionState.done) {
-        return const Skeleton();
+        return widget.placeholder?.call(const Loading()) ?? const Loading();
       }
       if (snapshot.hasError) {
         final error = snapshot.error;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Problem(
-              error is ApiError
-                  ? error.otherThan() ?? error.message
-                  : "Couldn't load this.",
-            ),
-            const SizedBox(height: 12),
-            OutlinedButton(onPressed: _reload, child: const Text('Try again')),
-          ],
+        final problem = Problem(
+          error is ApiError ? error.displayMessage : "Couldn't load this.",
+          retry: _reload,
         );
+        return widget.placeholder?.call(problem) ?? problem;
       }
       return widget.builder(snapshot.requireData, _reload);
     },
@@ -372,4 +619,32 @@ class _LoadPanelState<T> extends State<LoadPanel<T>> {
 Future<T?> openPage<T>(BuildContext context, Widget page) =>
     Navigator.of(context).push<T>(MaterialPageRoute(builder: (_) => page));
 
-void goBack(BuildContext context) => Navigator.of(context).maybePop();
+class DashedRule extends StatelessWidget {
+  const DashedRule({super.key, this.thickness = 2});
+  final double thickness;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    size: Size(double.infinity, thickness),
+    painter: _Dashes(thickness),
+  );
+}
+
+class _Dashes extends CustomPainter {
+  const _Dashes(this.thickness);
+  final double thickness;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = Palette.lineStrong;
+    for (double x = 0; x < size.width; x += 5 * thickness) {
+      canvas.drawRect(
+        Rect.fromLTRB(x, 0, math.min(x + 3 * thickness, size.width), thickness),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Dashes oldDelegate) => thickness != oldDelegate.thickness;
+}

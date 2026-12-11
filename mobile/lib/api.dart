@@ -23,6 +23,16 @@ class Person {
   final String fullName;
   final String phone;
   final bool pinned;
+
+  String get firstName => fullName.trim().split(RegExp(r'\s+')).first;
+  String get surname => fullName.trim().substring(firstName.length).trimLeft();
+
+  String get displayPhone {
+    final parts = RegExp(
+      r'^(\+263|\+27)(\d{2})(\d{3})(\d{4})$',
+    ).firstMatch(phone);
+    return parts == null ? phone : parts.groups([1, 2, 3, 4]).join(' ');
+  }
 }
 
 class Transfer {
@@ -72,13 +82,8 @@ class ApiError implements Exception {
   final String message;
   final Map<String, String> fields;
 
-  String? field(String name) => fields[name];
-
-  String? otherThan([Set<String> shown = const {}]) {
-    if (fields.isEmpty) return message;
-    final remaining = fields.entries.where((e) => !shown.contains(e.key));
-    return remaining.isEmpty ? null : remaining.map((e) => e.value).join('\n');
-  }
+  String get displayMessage =>
+      fields.isEmpty ? message : fields.values.join('\n');
 }
 
 class TransfersApi {
@@ -91,19 +96,13 @@ class TransfersApi {
     defaultValue: 'http://10.0.2.2:8000',
   );
 
-  Future<Object?> _request(
-    String method,
-    String path, {
-    Map<String, String>? query,
-    Json? body,
-  }) async {
+  Future<Object?> _request(String method, String path, {Json? body}) async {
     final base = Uri.parse(_address);
     if (base.scheme != 'https' && !(kDebugMode && base.scheme == 'http')) {
       throw const ApiError("Can't connect to Wiremit securely.");
     }
     final uri = base.replace(
       path: '${base.path.replaceFirst(RegExp(r'/+$'), '')}$path',
-      queryParameters: query,
     );
     final request = http.Request(method, uri)..followRedirects = false;
     if (body != null) {
@@ -145,36 +144,6 @@ class TransfersApi {
     return rows.cast<Json>().map(Person.fromJson).toList();
   }
 
-  Future<Person> addRecipient(
-    int customerId,
-    String fullName,
-    String phone,
-  ) async {
-    final json =
-        await _request(
-              'POST',
-              _recipients(customerId),
-              body: {'fullName': fullName, 'phone': phone},
-            )
-            as Json;
-    return Person.fromJson(json);
-  }
-
-  Future<Person> updateRecipient(
-    int customerId,
-    int recipientId,
-    Json changes,
-  ) async {
-    final json =
-        await _request(
-              'PATCH',
-              '${_recipients(customerId)}/$recipientId',
-              body: changes,
-            )
-            as Json;
-    return Person.fromJson(json);
-  }
-
   Future<Limits> limits() async =>
       Limits.fromJson(await _request('GET', '/transfer-limits') as Json);
 
@@ -183,14 +152,9 @@ class TransfersApi {
         as Json,
   );
 
-  Future<List<Transfer>> transfers(int customerId, {String? status}) async {
+  Future<List<Transfer>> transfers(int customerId) async {
     final rows =
-        await _request(
-              'GET',
-              '/customers/$customerId/transfers',
-              query: status == null ? null : {'status': status},
-            )
-            as List;
+        await _request('GET', '/customers/$customerId/transfers') as List;
     return rows.cast<Json>().map(Transfer.fromJson).toList();
   }
 
@@ -216,3 +180,26 @@ class TransfersApi {
     await _request('PATCH', '/transfers/$id/cancel') as Json,
   );
 }
+
+int? centsOf(String text) {
+  if (!RegExp(r'^(?:[0-9]+(?:\.[0-9]{0,2})?|\.[0-9]{1,2})$').hasMatch(text)) {
+    return null;
+  }
+  final parts = text.split('.');
+  final fraction = parts.length == 2 ? parts.last : '';
+  return int.tryParse('${parts.first}${fraction.padRight(2, '0')}');
+}
+
+String decimalAmount(int cents) =>
+    '${cents ~/ 100}.${(cents % 100).toString().padLeft(2, '0')}';
+
+String dollars(int cents) {
+  final parts = decimalAmount(cents).split('.');
+  final grouped = parts.first.replaceAllMapped(
+    RegExp(r'\d(?=(\d{3})+$)'),
+    (match) => '${match[0]},',
+  );
+  return '\$$grouped.${parts.last}';
+}
+
+String moneyText(String amount) => dollars(centsOf(amount)!);

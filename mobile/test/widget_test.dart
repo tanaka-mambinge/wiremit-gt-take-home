@@ -1,16 +1,32 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:wiremit_transfers/main.dart';
+import 'package:wiremit_transfers/transfers.dart';
+import 'package:wiremit_transfers/ui.dart';
 
 const _customer = {'id': 27, 'fullName': 'Sam Moyo', 'phone': '+263771111111'};
+const _otherCustomer = {
+  'id': 28,
+  'fullName': 'Ropa Ncube',
+  'phone': '+263771111112',
+};
 const _recipient = {
   'id': 91,
   'fullName': 'Chipo Dube',
   'phone': '+263772222222',
+  'pinned': true,
+};
+const _otherRecipient = {
+  'id': 92,
+  'fullName': 'Farai Banda',
+  'phone': '+27822222223',
   'pinned': false,
 };
 const _quote = {'amount': '25.50', 'fee': '2.00', 'total': '27.50'};
@@ -20,18 +36,41 @@ http.Response _reply(Object data, [int status = 200]) =>
 
 Future<void> _tap(WidgetTester tester, String label) async {
   final text = find.text(label).last;
-  await tester.ensureVisible(text);
+  await Scrollable.ensureVisible(tester.element(text), alignment: .5);
+  await tester.pump();
   await tester.tap(text);
   await tester.pumpAndSettle();
 }
 
+Future<void> _loadFonts(WidgetTester tester) async {
+  await tester.runAsync(() async {
+    appTheme();
+    type(15, weight: FontWeight.w700);
+    type(15, weight: FontWeight.w800);
+    display(28);
+    display(32, weight: FontWeight.w700);
+    await GoogleFonts.pendingFonts();
+  });
+}
+
+void _phoneSize(WidgetTester tester, Size size) {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = size;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
 void main() {
-  testWidgets('selects a customer, sends a transfer and cancels it', (
+  testWidgets('quotes, checks, sends once and cancels with confirmation', (
     tester,
   ) async {
+    _phoneSize(tester, const Size(320, 520));
+    tester.view.padding = const FakeViewPadding(top: 24, bottom: 16);
+    addTearDown(tester.view.resetPadding);
     String? status;
-    bool rejectQuote = true;
-    bool filtered = false;
+    final oldQuote = Completer<http.Response>();
+    int quotes = 0;
+    int sendRequests = 0;
     int cancelRequests = 0;
 
     Map<String, Object?> transfer() => {
@@ -46,13 +85,10 @@ void main() {
     final client = MockClient((request) async {
       switch ((request.method, request.url.path)) {
         case ('GET', '/customers'):
-          return _reply([_customer]);
+          return _reply([_customer, _otherCustomer]);
         case ('GET', '/customers/27/recipients'):
-          return _reply([_recipient]);
+          return _reply([_recipient, _otherRecipient]);
         case ('GET', '/customers/27/transfers'):
-          if (request.url.queryParameters['status'] == 'PENDING') {
-            filtered = true;
-          }
           return _reply([if (status != null) transfer()]);
         case ('GET', '/transfer-limits'):
           return _reply({
@@ -61,17 +97,13 @@ void main() {
             'maximumAmount': '1000.00',
           });
         case ('POST', '/transfers/quote'):
-          expect(jsonDecode(request.body), {'amount': '25.50'});
-          if (rejectQuote) {
-            rejectQuote = false;
-            return _reply({
-              'detail': {
-                'amount': ['Try another amount.'],
-              },
-            }, 400);
-          }
+          quotes++;
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          if (body['amount'] == '25.00') return oldQuote.future;
+          expect(body, {'amount': '25.50'});
           return _reply(_quote);
         case ('POST', '/transfers'):
+          sendRequests++;
           expect(jsonDecode(request.body), {
             'customerId': 27,
             'recipientId': 91,
@@ -90,27 +122,81 @@ void main() {
       }
     });
 
+    await _loadFonts(tester);
     await tester.pumpWidget(WiremitApp(client: client));
-    expect(find.text("Who's using the app?"), findsOneWidget);
     await tester.pumpAndSettle();
-    await _tap(tester, 'Sam Moyo');
-    expect(find.byType(NavigationDestination), findsNWidgets(3));
+    expect(find.text('Who is sending today?'), findsOneWidget);
+    await _tap(tester, 'Sam');
+    expect(find.text('Hi, Sam'), findsOneWidget);
     await _tap(tester, 'Send money');
+    expect(find.text('Who are you\nsending to?'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '+263 77 222 2222');
+    await tester.pumpAndSettle();
+    expect(find.text('Farai Banda'), findsNothing);
     await _tap(tester, 'Chipo Dube');
-    await tester.enterText(find.byType(TextField), '25.5');
+    expect(find.text('How much?'), findsOneWidget);
+    final amount = find.byType(TextField);
+    final continueButton = find.widgetWithText(FilledButton, 'Continue');
+    await tester.enterText(amount, '4');
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(continueButton).onPressed, isNull);
+    final range = tester.widget<Text>(find.text(r'From $10.00 to $1,000.00'));
+    expect(range.style?.color, Palette.error);
+    expect(find.text(r'$2.00'), findsNothing);
+    expect(quotes, 0);
+    await tester.enterText(amount, '25');
+    await tester.pump(const Duration(milliseconds: 260));
+    await tester.enterText(amount, '25.5');
+    await tester.pump(const Duration(milliseconds: 260));
+    await tester.pumpAndSettle();
+    oldQuote.complete(
+      _reply({'amount': '25.00', 'fee': '2.00', 'total': '27.00'}),
+    );
+    await tester.pumpAndSettle();
+    expect(quotes, 2);
+    expect(find.text(r'$27.50'), findsOneWidget);
+    expect(find.text(r'$27.00'), findsNothing);
     await _tap(tester, 'Continue');
-    expect(find.text('Try another amount.'), findsOneWidget);
-    await _tap(tester, 'Continue');
-    expect(find.text('Check your transfer'), findsOneWidget);
-    await _tap(tester, 'Send money');
+    expect(find.text('You are sending'), findsOneWidget);
+    final send = find.text(r'Send $27.50');
+    await tester.tap(send);
+    await tester.tap(send);
+    await tester.pumpAndSettle();
+    expect(sendRequests, 1);
     expect(find.text('Your transfer is pending'), findsOneWidget);
     await _tap(tester, 'Done');
-    await _tap(tester, 'Transfers');
-    await _tap(tester, 'All transfers');
-    await _tap(tester, 'Pending');
-    expect(filtered, isTrue);
+    expect(find.text(r'$25.50'), findsAtLeastNWidgets(1));
+    await _tap(tester, 'See all');
+    expect(find.text('On its way'), findsOneWidget);
+    final filters = find.byType(StatusFilters);
+    Finder filterLabel(String label) =>
+        find.descendant(of: filters, matching: find.text(label));
+    final all = tester.getRect(filterLabel('All'));
+    for (final (label, icon) in [
+      ('All', LucideIcons.list),
+      ('Pending', LucideIcons.clock),
+      ('Paid', LucideIcons.check),
+      ('Cancelled', LucideIcons.x),
+      ('Failed', LucideIcons.exclamationMark),
+    ]) {
+      final iconFinder = find.descendant(
+        of: filters,
+        matching: find.byIcon(icon),
+      );
+      final labelRect = tester.getRect(filterLabel(label));
+      final iconRect = tester.getRect(iconFinder);
+      expect(labelRect.top, all.top);
+      expect(labelRect.height, all.height);
+      expect(iconRect.center.dx, closeTo(labelRect.center.dx, 0.01));
+      expect(iconRect.bottom, lessThan(labelRect.top));
+    }
+    final pendingFilter = filterLabel('Pending');
+    await tester.ensureVisible(pendingFilter);
+    await tester.tap(pendingFilter);
+    await tester.pumpAndSettle();
     await _tap(tester, 'Chipo Dube');
-    expect(find.text('27.50 USD'), findsOneWidget);
+    expect(find.text('Transfer details'), findsOneWidget);
+    expect(find.text(r'$27.50'), findsOneWidget);
     await _tap(tester, 'Cancel transfer');
     await _tap(tester, 'Keep transfer');
     expect(cancelRequests, 0);
@@ -119,63 +205,65 @@ void main() {
     expect(cancelRequests, 1);
     expect(find.text('Cancelled'), findsOneWidget);
     expect(find.text('Cancel transfer'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
-  testWidgets('adds, edits and pins a person', (tester) async {
-    Map<String, Object?>? person;
-    bool rejectPhone = true;
+  testWidgets('browses saved people, opens a shortcut and switches accounts', (
+    tester,
+  ) async {
+    _phoneSize(tester, const Size(390, 844));
     final client = MockClient((request) async {
-      switch ((request.method, request.url.path)) {
-        case ('GET', '/customers'):
-          return _reply([_customer]);
-        case ('GET', '/customers/27/transfers'):
-          return _reply([]);
-        case ('GET', '/customers/27/recipients'):
-          return _reply([?person]);
-        case ('POST', '/customers/27/recipients'):
-          final fields = jsonDecode(request.body) as Map<String, dynamic>;
-          expect(fields.keys, unorderedEquals(['fullName', 'phone']));
-          if (rejectPhone) {
-            rejectPhone = false;
-            return _reply({
-              'detail': {
-                'phone': ['Check the mobile number.'],
-              },
-            }, 400);
-          }
-          person = {'id': 91, 'pinned': false, ...fields};
-          return _reply(person!, 201);
-        case ('PATCH', '/customers/27/recipients/91'):
-          final fields = jsonDecode(request.body) as Map<String, dynamic>;
-          person = {...person!, ...fields};
-          return _reply(person!);
-        default:
-          fail('Unexpected request: ${request.method} ${request.url.path}');
-      }
+      expect(request.method, 'GET');
+      return switch (request.url.path) {
+        '/customers' => _reply([_customer, _otherCustomer]),
+        '/customers/27/recipients' => _reply([_otherRecipient, _recipient]),
+        '/customers/28/recipients' ||
+        '/customers/27/transfers' ||
+        '/customers/28/transfers' => _reply([]),
+        '/transfer-limits' => _reply({
+          'currency': 'USD',
+          'minimumAmount': '10.00',
+          'maximumAmount': '1000.00',
+        }),
+        _ => fail('Unexpected request: ${request.url.path}'),
+      };
     });
 
+    await _loadFonts(tester);
     await tester.pumpWidget(WiremitApp(client: client));
     await tester.pumpAndSettle();
-    await _tap(tester, 'Sam Moyo');
-    await _tap(tester, 'People');
-    await _tap(tester, 'Add person');
-    await tester.enterText(find.byType(TextField).at(0), 'Chipo Dube');
-    await tester.enterText(find.byType(TextField).at(1), '123');
-    await _tap(tester, 'Save');
-    expect(find.text('Check the mobile number.'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).at(1), '+263772222222');
-    await _tap(tester, 'Save');
-    await _tap(tester, 'Chipo Dube');
-    await _tap(tester, 'Edit details');
-    await tester.enterText(find.byType(TextField).at(0), 'Chipo Moyo');
-    await _tap(tester, 'Save');
-    expect(find.text('Chipo Moyo'), findsOneWidget);
-    await _tap(tester, 'Pin to Home');
-    expect(find.text('Unpin from Home'), findsOneWidget);
+    await _tap(tester, 'Sam');
+    expect(
+      tester.getTopLeft(find.text('Chipo')).dx,
+      lessThan(tester.getTopLeft(find.text('Farai')).dx),
+    );
+    await _tap(tester, 'Chipo');
+    expect(find.text('How much?'), findsOneWidget);
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
+    await _tap(tester, 'People');
+    expect(find.text('Pinned to Home'), findsOneWidget);
+    expect(find.text('Everyone else'), findsOneWidget);
+    await tester.tap(find.byIcon(LucideIcons.pin).first);
+    await _tap(tester, 'Chipo Dube');
+    expect(find.text('Pinned to Home'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Banda');
+    await tester.pumpAndSettle();
+    expect(find.text('Chipo Dube'), findsNothing);
     await _tap(tester, 'Home');
-    expect(find.text('Chipo Moyo'), findsOneWidget);
-    expect(person?['pinned'], true);
+    await tester.tap(find.bySemanticsLabel('Switch account'));
+    await tester.pumpAndSettle();
+    await _tap(tester, 'Ropa');
+    expect(find.text('No saved people yet.'), findsOneWidget);
+    expect(find.text('No transfers yet.'), findsOneWidget);
+    await _tap(tester, 'Send money');
+    expect(find.text('No saved people yet.'), findsOneWidget);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    await _tap(tester, 'Transfers');
+    expect(find.text('No transfers yet.'), findsOneWidget);
+    await _tap(tester, 'People');
+    expect(find.text('No saved people yet.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
