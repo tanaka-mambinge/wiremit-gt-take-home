@@ -1,0 +1,40 @@
+-- fake data for local testing
+
+INSERT INTO customers (full_name, phone) VALUES
+    ('Tendai Moyo',     '+263770000001'),  -- id 1
+    ('Nyasha Dube',     '+263770000002'),  -- id 2
+    ('Kudzai Ncube',    '+263770000003'),  -- id 3
+    ('Ruvimbo Sibanda', '+263770000004');  -- id 4, no transfers
+
+INSERT INTO recipients (customer_id, full_name, phone, pinned) VALUES
+    (1, 'Rudo Moyo',     '+263780000001', TRUE),   -- id 1
+    (1, 'Farai Chuma',   '+263780000002', TRUE),   -- id 2
+    (1, 'Chipo Banda',   '+27820000003',  FALSE),  -- id 3
+    (2, 'Tapiwa Dube',   '+263780000004', TRUE),   -- id 4
+    (2, 'Memory Phiri',  '+27820000005',  FALSE),  -- id 5
+    (3, 'Blessing Ncube','+263780000006', FALSE);  -- id 6
+
+-- dates are relative to now so the queries always return something.
+-- GREATEST stops "this month" rows slipping into last month early in a month.
+WITH this_month AS (
+    SELECT date_trunc('month', now(), 'Africa/Harare') AS first_day
+)
+INSERT INTO transfers (customer_id, recipient_id, amount, fee, total, status, created_at)
+SELECT sample.*
+FROM this_month AS m,
+LATERAL (VALUES
+    -- Last month
+    (1, 1,  100.00,  3.00,  103.00, 'PAID',      m.first_day - INTERVAL '20 days'),
+    (1, 2,  250.00,  7.50,  257.50, 'CANCELLED', m.first_day - INTERVAL '9 days'),
+    (2, 4,  400.00, 12.00,  412.00, 'PAID',      m.first_day - INTERVAL '3 days'),
+    -- This month
+    (1, 1, 1000.00, 30.00, 1030.00, 'PAID',      GREATEST(now() - INTERVAL '9 days', m.first_day)),
+    (1, 2,   50.00,  2.00,   52.00, 'PAID',      GREATEST(now() - INTERVAL '6 days', m.first_day)),
+    (1, 3,   80.00,  2.40,   82.40, 'FAILED',    GREATEST(now() - INTERVAL '4 days', m.first_day)),
+    (2, 5,  150.00,  4.50,  154.50, 'PENDING',   GREATEST(now() - INTERVAL '2 days', m.first_day)),
+    (3, 6,  500.00, 15.00,  515.00, 'PAID',      GREATEST(now() - INTERVAL '1 day', m.first_day)),
+    (1, 1,   66.67,  2.00,   68.67, 'PENDING',   now() - INTERVAL '3 hours'),
+    (1, 3,   10.00,  2.00,   12.00, 'CANCELLED', now() - INTERVAL '2 hours'),
+    (2, 4,  120.00,  3.60,  123.60, 'PAID',      now() - INTERVAL '90 minutes'),
+    (1, 2,   25.00,  2.00,   27.00, 'PENDING',   now() - INTERVAL '10 minutes')
+) AS sample (customer_id, recipient_id, amount, fee, total, status, created_at);

@@ -1,0 +1,40 @@
+name: Tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql+psycopg://wiremit:ci-only@127.0.0.1:5432/wiremit
+      PGPASSWORD: ci-only
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: wiremit
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: wiremit
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U wiremit -d wiremit"
+          --health-interval 2s --health-timeout 3s --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - name: Load the schema and sample data, then run the queries
+        run: |
+          for file in schema.sql sample_data.sql queries.sql; do
+            psql -h 127.0.0.1 -U wiremit -d wiremit -v ON_ERROR_STOP=1 -f "db/$file"
+          done
+      - name: Run the API tests
+        working-directory: api
+        run: |
+          uv sync --locked
+          uv run python -m unittest discover -v
