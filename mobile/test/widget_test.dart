@@ -7,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:wiremit_transfers/api.dart';
 import 'package:wiremit_transfers/main.dart';
 import 'package:wiremit_transfers/transfers.dart';
 import 'package:wiremit_transfers/ui.dart';
@@ -61,6 +62,91 @@ void _phoneSize(WidgetTester tester, Size size) {
 }
 
 void main() {
+  testWidgets('each receipt status shows the matching filter icon', (
+    tester,
+  ) async {
+    await _loadFonts(tester);
+    final customer = Person.fromJson(_customer);
+    final recipient = Person.fromJson(_recipient);
+
+    for (final (status, label, icon) in [
+      ('PENDING', 'Pending', LucideIcons.clock),
+      ('PAID', 'Paid', LucideIcons.check),
+      ('CANCELLED', 'Cancelled', LucideIcons.x),
+      ('FAILED', 'Failed', LucideIcons.exclamationMark),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: appTheme(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: Receipt(
+                transfer: Transfer.fromJson({
+                  ..._quote,
+                  'id': 51,
+                  'recipientId': recipient.id,
+                  'status': status,
+                  'createdAt': '2026-12-11T09:00:00+00:00',
+                }),
+                customer: customer,
+                person: recipient,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final pill = find.ancestor(
+        of: find.text(label),
+        matching: find.byType(Row),
+      );
+      final pillIcon = find.descendant(of: pill, matching: find.byIcon(icon));
+      expect(pillIcon, findsOneWidget);
+      expect(
+        tester.widget<Icon>(pillIcon).color,
+        tester.widget<Text>(find.text(label)).style?.color,
+      );
+    }
+  });
+
+  testWidgets('swaps Tendai and Ruvimbo faces only for customer avatars', (
+    tester,
+  ) async {
+    final tendai = Person.fromJson({
+      ..._customer,
+      'id': 1,
+      'fullName': 'Tendai',
+    });
+    final ruvimbo = Person.fromJson({
+      ..._customer,
+      'id': 4,
+      'fullName': 'Ruvimbo',
+    });
+    final avatars = [
+      (tendai, true, 4),
+      (ruvimbo, true, 1),
+      (tendai, false, 5),
+      (ruvimbo, false, 8),
+      (Person.fromJson({..._customer, 'id': 9}), true, 1),
+    ];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Row(
+          children: [
+            for (final (person, customer, _) in avatars)
+              Avatar(person, size: 40, customer: customer),
+          ],
+        ),
+      ),
+    );
+
+    final images = tester.widgetList<Image>(find.byType(Image));
+    expect(images.map((image) => (image.image as AssetImage).assetName), [
+      for (final (_, _, number) in avatars) 'assets/avatars/avatar-$number.png',
+    ]);
+  });
+
   testWidgets('quotes, checks, sends once and cancels with confirmation', (
     tester,
   ) async {
@@ -198,7 +284,33 @@ void main() {
     expect(find.text('Transfer details'), findsOneWidget);
     expect(find.text(r'$27.50'), findsOneWidget);
     await _tap(tester, 'Cancel transfer');
+    final sheet = find.byType(BottomSheet);
+    final cancelButton = find.widgetWithText(
+      FilledButton,
+      'Yes, cancel transfer',
+    );
+    final keepButton = find.widgetWithText(OutlinedButton, 'Keep transfer');
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(
+      find.descendant(of: sheet, matching: find.text('Cancel this transfer?')),
+      findsOneWidget,
+    );
+    expect(
+      tester.getRect(cancelButton).bottom,
+      lessThan(tester.getRect(keepButton).top),
+    );
+    await tester.tapAt(const Offset(160, 40));
+    await tester.pumpAndSettle();
+    expect(sheet, findsNothing);
+    expect(cancelRequests, 0);
+    await _tap(tester, 'Cancel transfer');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(sheet, findsNothing);
+    expect(cancelRequests, 0);
+    await _tap(tester, 'Cancel transfer');
     await _tap(tester, 'Keep transfer');
+    expect(sheet, findsNothing);
     expect(cancelRequests, 0);
     await _tap(tester, 'Cancel transfer');
     await _tap(tester, 'Yes, cancel transfer');

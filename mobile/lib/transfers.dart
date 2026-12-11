@@ -6,32 +6,32 @@ import 'ui.dart';
 
 const _statuses = {
   'PENDING': (
-    'Pending',
-    Color(0xFF1B62C4),
-    LucideIcons.clock,
-    Color(0xFFE3EEFC),
-    Color(0xFF1B52A0),
+    label: 'Pending',
+    color: Color(0xFF1B62C4),
+    icon: LucideIcons.clock,
+    pillBackground: Color(0xFFE3EEFC),
+    pillForeground: Color(0xFF1B52A0),
   ),
   'PAID': (
-    'Paid',
-    Color(0xFF0E8A43),
-    LucideIcons.check,
-    Palette.tint,
-    Palette.greenText,
+    label: 'Paid',
+    color: Color(0xFF0E8A43),
+    icon: LucideIcons.check,
+    pillBackground: Palette.tint,
+    pillForeground: Palette.greenText,
   ),
   'CANCELLED': (
-    'Cancelled',
-    Color(0xFF6C7972),
-    LucideIcons.x,
-    Palette.divider,
-    Palette.muted,
+    label: 'Cancelled',
+    color: Color(0xFF6C7972),
+    icon: LucideIcons.x,
+    pillBackground: Palette.divider,
+    pillForeground: Palette.muted,
   ),
   'FAILED': (
-    'Failed',
-    Palette.error,
-    LucideIcons.exclamationMark,
-    Color(0xFFFDE3E0),
-    Palette.error,
+    label: 'Failed',
+    color: Palette.error,
+    icon: LucideIcons.exclamationMark,
+    pillBackground: Palette.errorTint,
+    pillForeground: Palette.error,
   ),
 };
 
@@ -79,10 +79,8 @@ class TransfersHeader extends StatelessWidget {
           Row(
             spacing: 10,
             children: [
-              Expanded(
-                child: _tile('On its way', 'PENDING', LucideIcons.clock),
-              ),
-              Expanded(child: _tile('Paid', 'PAID', LucideIcons.check)),
+              Expanded(child: _tile('On its way', 'PENDING')),
+              Expanded(child: _tile(_statuses['PAID']!.label, 'PAID')),
             ],
           ),
         ],
@@ -90,7 +88,7 @@ class TransfersHeader extends StatelessWidget {
     ),
   );
 
-  Widget _tile(String label, String status, IconData icon) => Container(
+  Widget _tile(String label, String status) => Container(
     decoration: BoxDecoration(
       color: const Color(0x1AFFFFFF),
       borderRadius: BorderRadius.circular(18),
@@ -103,7 +101,7 @@ class TransfersHeader extends StatelessWidget {
         Row(
           spacing: 6,
           children: [
-            Icon(icon, size: 14, color: Palette.mint),
+            Icon(_statuses[status]!.icon, size: 14, color: Palette.mint),
             Flexible(
               child: Text(label, style: type(13, color: Palette.mint)),
             ),
@@ -138,7 +136,7 @@ class StatusFilters extends StatelessWidget {
       children: [
         _choice('', 'All', LucideIcons.list),
         for (final status in _statuses.entries)
-          _choice(status.key, status.value.$1, status.value.$3),
+          _choice(status.key, status.value.label, status.value.icon),
       ],
     ),
   );
@@ -242,7 +240,7 @@ class _TransferRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (label, color, icon, _, _) = _statuses[transfer.status]!;
+    final status = _statuses[transfer.status]!;
     final date = transfer.createdAt.toLocal();
     final struck =
         transfer.status == 'CANCELLED' || transfer.status == 'FAILED';
@@ -267,11 +265,11 @@ class _TransferRow extends StatelessWidget {
                         width: 20,
                         height: 20,
                         decoration: BoxDecoration(
-                          color: color,
+                          color: status.color,
                           shape: BoxShape.circle,
                           border: Border.all(color: Colors.white, width: 2),
                         ),
-                        child: Icon(icon, size: 12, color: Colors.white),
+                        child: Icon(status.icon, size: 12, color: Colors.white),
                       ),
                     ),
                   ],
@@ -289,11 +287,11 @@ class _TransferRow extends StatelessWidget {
                         TextSpan(
                           children: [
                             TextSpan(
-                              text: label,
+                              text: status.label,
                               style: type(
                                 13,
                                 weight: FontWeight.w700,
-                                color: color,
+                                color: status.color,
                               ),
                             ),
                             TextSpan(
@@ -419,8 +417,7 @@ class Receipt extends StatelessWidget {
     final name = person?.fullName ?? 'Recipient unavailable';
     final money = transfer.money;
     final date = transfer.createdAt.toLocal();
-    final (label, _, icon, background, foreground) =
-        _statuses[transfer.status]!;
+    final status = _statuses[transfer.status]!;
     final pending = transfer.status == 'PENDING';
     final amount = FittedBox(
       fit: BoxFit.scaleDown,
@@ -443,15 +440,19 @@ class Receipt extends StatelessWidget {
                 children: [
                   CircleAvatar(
                     radius: 28,
-                    backgroundColor: pending ? Palette.tint : background,
+                    backgroundColor: pending
+                        ? Palette.tint
+                        : status.pillBackground,
                     child: Icon(
-                      icon,
+                      status.icon,
                       size: 28,
-                      color: pending ? Palette.greenText : foreground,
+                      color: pending
+                          ? Palette.greenText
+                          : status.pillForeground,
                     ),
                   ),
                   Text(
-                    'Your transfer is ${label.toLowerCase()}',
+                    'Your transfer is ${status.label.toLowerCase()}',
                     style: display(22),
                     textAlign: TextAlign.center,
                   ),
@@ -487,7 +488,7 @@ class Receipt extends StatelessWidget {
                   amount,
                   DecoratedBox(
                     decoration: BoxDecoration(
-                      color: background,
+                      color: status.pillBackground,
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Padding(
@@ -495,13 +496,26 @@ class Receipt extends StatelessWidget {
                         horizontal: 10,
                         vertical: 3,
                       ),
-                      child: Text(
-                        label,
-                        style: type(
-                          12,
-                          color: foreground,
-                          weight: FontWeight.w700,
-                        ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 5,
+                        children: [
+                          Icon(
+                            status.icon,
+                            size: 14,
+                            color: status.pillForeground,
+                          ),
+                          Flexible(
+                            child: Text(
+                              status.label,
+                              style: type(
+                                12,
+                                color: status.pillForeground,
+                                weight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -600,22 +614,15 @@ class _TransferDetailState extends State<TransferDetail> {
 
   Future<void> _cancel() async {
     if (_busy) return;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showModalBottomSheet<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Cancel this transfer?'),
-        content: const Text('The money will no longer be sent.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep transfer'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Yes, cancel transfer'),
-          ),
-        ],
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (context) => const _CancelTransferSheet(),
     );
     if (!mounted || confirmed != true || _busy) return;
     setState(() {
@@ -694,6 +701,59 @@ class _TransferDetailState extends State<TransferDetail> {
             ],
           );
         },
+      ),
+    ),
+  );
+}
+
+class _CancelTransferSheet extends StatelessWidget {
+  const _CancelTransferSheet();
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    top: false,
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 16,
+        children: [
+          const CircleAvatar(
+            radius: 28,
+            backgroundColor: Palette.errorTint,
+            child: Icon(LucideIcons.x, size: 26, color: Palette.error),
+          ),
+          Column(
+            spacing: 6,
+            children: [
+              Text(
+                'Cancel this transfer?',
+                style: display(24),
+                textAlign: TextAlign.center,
+              ),
+              Text(
+                'The money will no longer be sent.',
+                style: type(15, color: Palette.muted),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+          Column(
+            spacing: 10,
+            children: [
+              PageButton(
+                'Yes, cancel transfer',
+                destructive: true,
+                onPressed: () => Navigator.pop(context, true),
+              ),
+              PageButton(
+                'Keep transfer',
+                outlined: true,
+                onPressed: () => Navigator.pop(context),
+              ),
+            ],
+          ),
+        ],
       ),
     ),
   );

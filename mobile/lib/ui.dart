@@ -21,6 +21,7 @@ abstract final class Palette {
   static const tint = Color(0xFFDDF5E6);
   static const mint = Color(0xFFBFE3CD);
   static const error = Color(0xFFC0362A);
+  static const errorTint = Color(0xFFFDE3E0);
 }
 
 const cardShadow = [
@@ -357,6 +358,7 @@ class PageButton extends StatelessWidget {
     this.icon,
     this.bright = false,
     this.outlined = false,
+    this.destructive = false,
   });
 
   final String label;
@@ -364,6 +366,7 @@ class PageButton extends StatelessWidget {
   final IconData? icon;
   final bool bright;
   final bool outlined;
+  final bool destructive;
 
   @override
   Widget build(BuildContext context) {
@@ -395,7 +398,11 @@ class PageButton extends StatelessWidget {
             style: FilledButton.styleFrom(
               minimumSize: const Size(double.infinity, 54),
               shape: shape,
-              backgroundColor: bright ? Palette.green : Palette.deep,
+              backgroundColor: destructive
+                  ? Palette.error
+                  : bright
+                  ? Palette.green
+                  : Palette.deep,
               foregroundColor: bright ? const Color(0xFF06251A) : Colors.white,
               textStyle: type(16, weight: FontWeight.w700),
             ),
@@ -434,7 +441,11 @@ class Avatar extends StatelessWidget {
         child: Icon(LucideIcons.userRound, size: size / 2, color: Palette.deep),
       );
     }
-    final number = ((id + (customer ? -1 : 3)) % 8) + 1;
+    final number = switch ((customer, id)) {
+      (true, 1) => 4,
+      (true, 4) => 1,
+      _ => ((id + (customer ? -1 : 3)) % 8) + 1,
+    };
     return ClipOval(
       child: Image.asset(
         'assets/avatars/avatar-$number.png',
