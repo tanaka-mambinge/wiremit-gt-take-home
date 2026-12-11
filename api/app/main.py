@@ -20,3 +20,19 @@ def invalid_request(request: Request, error: RequestValidationError):
         else:
             detail[str(problem["loc"][-1])] = [problem["msg"]]
     return JSONResponse(status_code=400, content={"detail": detail})
+
+
+default_openapi = app.openapi
+
+
+def openapi():
+    """Makes /docs show 400 for invalid input, which is what we really send."""
+    schema = default_openapi()
+    for path in schema["paths"].values():
+        for operation in path.values():
+            if operation["responses"].pop("422", None):
+                operation["responses"].setdefault("400", {"description": "Invalid input"})
+    return schema
+
+
+app.openapi = openapi

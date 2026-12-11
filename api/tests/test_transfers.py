@@ -109,6 +109,17 @@ class TransferApiTests(TestCase):
         self.assertEqual(self.client.patch(url, json={"fullName": "  "}).status_code, 400)
         self.assertEqual(self.client.patch(url.replace("/1/", "/2/"), json={"pinned": False}).status_code, 404)
 
+    def test_docs_match_what_the_api_does(self):
+        docs = self.client.get("/openapi.json").json()
+        create = docs["paths"]["/transfers"]["post"]["responses"]
+
+        self.assertEqual(set(create), {"201", "400"})
+        self.assertEqual(
+            docs["components"]["schemas"]["TransferRequest"]["required"],
+            ["customerId", "recipientId", "amount"],
+        )
+        self.assertNotIn('"422"', self.client.get("/openapi.json").text)
+
     def test_list_errors(self):
         injection = self.client.get("/customers/1/transfers", params={"status": "PAID' OR '1'='1"})
 

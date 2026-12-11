@@ -2,7 +2,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from marshmallow import ValidationError
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from app.routes.transfers import Id
 from app.schemas.recipient import RecipientSchema
@@ -13,6 +13,10 @@ router = APIRouter(prefix="/customers")
 
 
 class RecipientRequest(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={"examples": [{"fullName": "Rudo Moyo", "phone": "+263771234567"}]}
+    )
+
     fullName: Any = None
     phone: Any = None
     pinned: Any = None
