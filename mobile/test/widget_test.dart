@@ -254,37 +254,76 @@ void main() {
     expect(find.text(r'$25.50'), findsAtLeastNWidgets(1));
     await _tap(tester, 'See all');
     expect(find.text('On its way'), findsOneWidget);
-    final filters = find.byType(StatusFilters);
-    Finder filterLabel(String label) =>
-        find.descendant(of: filters, matching: find.text(label));
-    final all = tester.getRect(filterLabel('All'));
-    for (final (label, icon) in [
-      ('All', LucideIcons.list),
-      ('Pending', LucideIcons.clock),
-      ('Paid', LucideIcons.check),
-      ('Cancelled', LucideIcons.x),
-      ('Failed', LucideIcons.exclamationMark),
+    final filter = find.byType(StatusFilter);
+    final sheet = find.byType(BottomSheet);
+    Finder choose(String label) => find.descendant(
+      of: sheet,
+      matching: find.widgetWithText(ListTile, label),
+    );
+    expect(
+      find.descendant(of: filter, matching: find.byIcon(LucideIcons.list)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: filter,
+        matching: find.byIcon(LucideIcons.chevronDown),
+      ),
+      findsOneWidget,
+    );
+    await _tap(tester, 'All transfers');
+    expect(find.text('Show'), findsOneWidget);
+    for (final (label, icon, count) in [
+      ('All transfers', LucideIcons.list, '1'),
+      ('Pending', LucideIcons.clock, '1'),
+      ('Paid', LucideIcons.check, '0'),
+      ('Cancelled', LucideIcons.x, '0'),
+      ('Failed', LucideIcons.exclamationMark, '0'),
     ]) {
-      final iconFinder = find.descendant(
-        of: filters,
-        matching: find.byIcon(icon),
+      final tile = tester.widget<ListTile>(choose(label));
+      final circle = tile.leading! as CircleAvatar;
+      expect((circle.child! as Icon).icon, icon);
+      expect(
+        find.descendant(of: choose(label), matching: find.text(count)),
+        findsOneWidget,
       );
-      final labelRect = tester.getRect(filterLabel(label));
-      final iconRect = tester.getRect(iconFinder);
-      expect(labelRect.top, all.top);
-      expect(labelRect.height, all.height);
-      expect(iconRect.center.dx, closeTo(labelRect.center.dx, 0.01));
-      expect(iconRect.bottom, lessThan(labelRect.top));
+      expect(tile.selected, label == 'All transfers');
     }
-    final pendingFilter = filterLabel('Pending');
-    await tester.ensureVisible(pendingFilter);
-    await tester.tap(pendingFilter);
+    expect(
+      find.descendant(
+        of: choose('All transfers'),
+        matching: find.byIcon(LucideIcons.check),
+      ),
+      findsOneWidget,
+    );
+    await _tap(tester, 'Failed');
+    expect(sheet, findsNothing);
+    expect(find.text('No transfers with this status.'), findsOneWidget);
+    await _tap(tester, 'Failed');
+    expect(tester.widget<ListTile>(choose('Failed')).selected, isTrue);
+    await tester.tapAt(const Offset(160, 40));
     await tester.pumpAndSettle();
+    expect(sheet, findsNothing);
+    expect(find.text('No transfers with this status.'), findsOneWidget);
+    await _tap(tester, 'Failed');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(sheet, findsNothing);
+    expect(find.text('No transfers with this status.'), findsOneWidget);
+    await _tap(tester, 'Failed');
+    await _tap(tester, 'All transfers');
+    expect(find.text('Chipo Dube'), findsOneWidget);
+    await _tap(tester, 'All transfers');
+    await _tap(tester, 'Pending');
+    expect(sheet, findsNothing);
+    expect(
+      find.descendant(of: filter, matching: find.byIcon(LucideIcons.clock)),
+      findsOneWidget,
+    );
     await _tap(tester, 'Chipo Dube');
     expect(find.text('Transfer details'), findsOneWidget);
     expect(find.text(r'$27.50'), findsOneWidget);
     await _tap(tester, 'Cancel transfer');
-    final sheet = find.byType(BottomSheet);
     final cancelButton = find.widgetWithText(
       FilledButton,
       'Yes, cancel transfer',

@@ -35,6 +35,17 @@ const _statuses = {
   ),
 };
 
+const _filterChoices = {
+  '': (
+    label: 'All transfers',
+    color: Palette.greenText,
+    icon: LucideIcons.list,
+    pillBackground: Palette.tint,
+    pillForeground: Palette.greenText,
+  ),
+  ..._statuses,
+};
+
 const _months = [
   'Jan',
   'Feb',
@@ -121,55 +132,100 @@ class TransfersHeader extends StatelessWidget {
   );
 }
 
-class StatusFilters extends StatelessWidget {
-  const StatusFilters(this.selected, this.onSelect, {super.key});
+class StatusFilter extends StatelessWidget {
+  const StatusFilter({
+    super.key,
+    required this.selected,
+    required this.transfers,
+    required this.onSelect,
+  });
+
   final String selected;
+  final List<Transfer> transfers;
   final ValueChanged<String> onSelect;
 
-  @override
-  Widget build(BuildContext context) => Surface(
-    raised: true,
-    radius: 17,
-    padding: const EdgeInsets.all(5),
-    child: Row(
-      spacing: 2,
-      children: [
-        _choice('', 'All', LucideIcons.list),
-        for (final status in _statuses.entries)
-          _choice(status.key, status.value.label, status.value.icon),
-      ],
-    ),
-  );
-
-  Widget _choice(String status, String label, IconData icon) {
-    final isSelected = selected == status;
-    final color = isSelected ? Colors.white : const Color(0xFF4D5F55);
-    return Expanded(
-      flex: status == 'CANCELLED' ? 5 : 4,
-      child: Semantics(
-        button: true,
-        selected: isSelected,
-        child: Material(
-          color: isSelected ? Palette.deep : Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: () => onSelect(status),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Column(
-                spacing: 4,
-                children: [
-                  Icon(icon, size: 18, color: color),
-                  Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    style: type(12.5, weight: FontWeight.w700, color: color),
+  Future<void> _showChoices(BuildContext context) async {
+    final counts = {'': transfers.length};
+    for (final transfer in transfers) {
+      counts.update(transfer.status, (count) => count + 1, ifAbsent: () => 1);
+    }
+    final choice = await _showTransferSheet<String>(
+      context,
+      (context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 16,
+        children: [
+          Text('Show', style: display(24)),
+          ListGroup(
+            children: [
+              for (final entry in _filterChoices.entries)
+                ListTile(
+                  selected: selected == entry.key,
+                  minTileHeight: 60,
+                  leading: CircleAvatar(
+                    backgroundColor: entry.value.pillBackground,
+                    child: Icon(
+                      entry.value.icon,
+                      size: 20,
+                      color: entry.value.pillForeground,
+                    ),
                   ),
-                ],
+                  title: Text(
+                    entry.value.label,
+                    style: type(15, weight: FontWeight.w700),
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 12,
+                    children: [
+                      Text(
+                        '${counts[entry.key] ?? 0}',
+                        style: type(15, color: Palette.muted),
+                      ),
+                      SizedBox(
+                        width: 20,
+                        child: selected == entry.key
+                            ? const Icon(
+                                LucideIcons.check,
+                                size: 20,
+                                color: Palette.greenText,
+                              )
+                            : null,
+                      ),
+                    ],
+                  ),
+                  onTap: () => Navigator.pop(context, entry.key),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+    if (context.mounted && choice != null) onSelect(choice);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final choice = _filterChoices[selected]!;
+    return Semantics(
+      button: true,
+      child: Surface(
+        raised: true,
+        radius: 17,
+        padding: const EdgeInsets.all(16),
+        onTap: () => _showChoices(context),
+        child: Row(
+          spacing: 12,
+          children: [
+            Icon(choice.icon, size: 20, color: choice.color),
+            Expanded(
+              child: Text(
+                choice.label,
+                style: type(15, weight: FontWeight.w700),
               ),
             ),
-          ),
+            const Icon(LucideIcons.chevronDown, size: 20, color: Palette.muted),
+          ],
         ),
       ),
     );
@@ -614,15 +670,9 @@ class _TransferDetailState extends State<TransferDetail> {
 
   Future<void> _cancel() async {
     if (_busy) return;
-    final confirmed = await showModalBottomSheet<bool>(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      useSafeArea: true,
-      isScrollControlled: true,
-      builder: (context) => const _CancelTransferSheet(),
+    final confirmed = await _showTransferSheet<bool>(
+      context,
+      (context) => const _CancelTransferSheet(),
     );
     if (!mounted || confirmed != true || _busy) return;
     setState(() {
@@ -706,55 +756,67 @@ class _TransferDetailState extends State<TransferDetail> {
   );
 }
 
+Future<T?> _showTransferSheet<T>(BuildContext context, WidgetBuilder builder) =>
+    showModalBottomSheet<T>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+          child: builder(context),
+        ),
+      ),
+    );
+
 class _CancelTransferSheet extends StatelessWidget {
   const _CancelTransferSheet();
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    top: false,
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 16,
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    spacing: 16,
+    children: [
+      const CircleAvatar(
+        radius: 28,
+        backgroundColor: Palette.errorTint,
+        child: Icon(LucideIcons.x, size: 26, color: Palette.error),
+      ),
+      Column(
+        spacing: 6,
         children: [
-          const CircleAvatar(
-            radius: 28,
-            backgroundColor: Palette.errorTint,
-            child: Icon(LucideIcons.x, size: 26, color: Palette.error),
+          Text(
+            'Cancel this transfer?',
+            style: display(24),
+            textAlign: TextAlign.center,
           ),
-          Column(
-            spacing: 6,
-            children: [
-              Text(
-                'Cancel this transfer?',
-                style: display(24),
-                textAlign: TextAlign.center,
-              ),
-              Text(
-                'The money will no longer be sent.',
-                style: type(15, color: Palette.muted),
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ),
-          Column(
-            spacing: 10,
-            children: [
-              PageButton(
-                'Yes, cancel transfer',
-                destructive: true,
-                onPressed: () => Navigator.pop(context, true),
-              ),
-              PageButton(
-                'Keep transfer',
-                outlined: true,
-                onPressed: () => Navigator.pop(context),
-              ),
-            ],
+          Text(
+            'The money will no longer be sent.',
+            style: type(15, color: Palette.muted),
+            textAlign: TextAlign.center,
           ),
         ],
       ),
-    ),
+      Column(
+        spacing: 10,
+        children: [
+          PageButton(
+            'Yes, cancel transfer',
+            destructive: true,
+            onPressed: () => Navigator.pop(context, true),
+          ),
+          PageButton(
+            'Keep transfer',
+            outlined: true,
+            onPressed: () => Navigator.pop(context),
+          ),
+        ],
+      ),
+    ],
   );
 }

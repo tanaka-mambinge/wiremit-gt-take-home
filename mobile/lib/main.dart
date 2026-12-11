@@ -314,9 +314,11 @@ class _HomeState extends State<_Home> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             spacing: 14,
                             children: [
-                              StatusFilters(
-                                _status,
-                                (status) => setState(() => _status = status),
+                              StatusFilter(
+                                selected: _status,
+                                transfers: data.transfers,
+                                onSelect: (status) =>
+                                    setState(() => _status = status),
                               ),
                               feed,
                             ],
