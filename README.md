@@ -4,7 +4,11 @@ Customers send money in USD to recipients they have saved.
 
 ## Folders
 
-- `api/`: the FastAPI service, its tests and its Dockerfile.
+- `api/`: the FastAPI service, its tests and its Dockerfile. Inside `api/app/`:
+  - `routes/`: the endpoints.
+  - `services/`: business rules, such as the fee calculation.
+  - `config.py`: transfer limits and fee settings.
+  - `database.py`: the database connection.
 - `db/`: `schema.sql`, `sample_data.sql` and `queries.sql`.
 
 ## Start the service
@@ -55,8 +59,8 @@ GitHub Actions runs the same tests on every push.
 - Monthly totals count `PENDING` and `PAID` transfers. Cancelled and failed transfers sent no money.
 - A month starts at midnight on the 1st, Harare time.
 - A recipient belongs to one customer. The database stops a customer sending to another customer's recipient.
+- The fee is rounded to the nearest cent, with half a cent rounding up.
 
 ## Not finished yet
 
-- The fee calculation and its tests.
 - The transfer endpoints. Only `/health` exists so far.

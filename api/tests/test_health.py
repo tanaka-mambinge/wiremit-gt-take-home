@@ -20,7 +20,7 @@ class HealthTests(TestCase):
         # nothing runs on port 1
         unreachable = create_engine("postgresql+psycopg://nobody@127.0.0.1:1/none")
 
-        with mock.patch("app.main.engine", unreachable):
+        with mock.patch("app.routes.health.engine", unreachable):
             response = self.client.get("/health")
 
         self.assertEqual(response.status_code, 503)

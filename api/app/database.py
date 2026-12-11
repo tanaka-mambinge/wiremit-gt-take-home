@@ -1,9 +1,9 @@
-import os
-
 from sqlalchemy import create_engine, text
 
+from app.config import Settings
+
 engine = create_engine(
-    os.environ["DATABASE_URL"],
+    Settings().database_url,
     pool_pre_ping=True,
     connect_args={"connect_timeout": 3},
 )
