@@ -77,7 +77,7 @@ docker compose up -d db
 ```
 
 ```bash
-DATABASE_URL=postgresql+psycopg://wiremit:local-only-password@localhost:5432/wiremit uv run --directory api python -m unittest discover -v
+uv run --directory api --env-file ../.env python -m unittest discover -v
 ```
 
 GitHub Actions runs the same tests on every push.
