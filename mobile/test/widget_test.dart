@@ -43,6 +43,21 @@ Future<void> _tap(WidgetTester tester, String label) async {
   await tester.pumpAndSettle();
 }
 
+Map<String, Object> _transfer(String status) => {
+  ..._quote,
+  'id': 51,
+  'customerId': 27,
+  'recipientId': 91,
+  'status': status,
+  'createdAt': '2026-12-11T09:00:00+00:00',
+};
+
+Future<void> _pullToRefresh(WidgetTester tester) async {
+  await tester.drag(find.byType(ListView).first, const Offset(0, 300));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 300));
+}
+
 Future<void> _loadFonts(WidgetTester tester) async {
   await tester.runAsync(() async {
     appTheme();
@@ -155,6 +170,7 @@ void main() {
     addTearDown(tester.view.resetPadding);
     String? status;
     final oldQuote = Completer<http.Response>();
+    final listAfterCancel = Completer<http.Response>();
     int quotes = 0;
     int sendRequests = 0;
     int cancelRequests = 0;
@@ -175,6 +191,7 @@ void main() {
         case ('GET', '/customers/27/recipients'):
           return _reply([_recipient, _otherRecipient]);
         case ('GET', '/customers/27/transfers'):
+          if (status == 'CANCELLED') return listAfterCancel.future;
           return _reply([if (status != null) transfer()]);
         case ('GET', '/transfer-limits'):
           return _reply({
@@ -356,6 +373,13 @@ void main() {
     expect(cancelRequests, 1);
     expect(find.text('Cancelled'), findsOneWidget);
     expect(find.text('Cancel transfer'), findsNothing);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('No transfers with this status.'), findsOneWidget);
+    await _tap(tester, 'Home');
+    expect(find.text(r'$0.00'), findsOneWidget);
+    listAfterCancel.complete(_reply([transfer()]));
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 
@@ -416,5 +440,204 @@ void main() {
     await _tap(tester, 'People');
     expect(find.text('No saved people yet.'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('refreshes tabs without hiding cached data and shares requests', (
+    tester,
+  ) async {
+    _phoneSize(tester, const Size(390, 844));
+    var peopleCalls = 0;
+    var transferCalls = 0;
+    var accountCalls = 0;
+    Completer<http.Response>? peopleReply;
+    final otherPeopleReply = Completer<http.Response>();
+    List<Object> savedPeople = [_recipient];
+    final client = MockClient((request) async {
+      switch (request.url.path) {
+        case '/customers':
+          accountCalls++;
+          return _reply([_customer, _otherCustomer]);
+        case '/customers/27/recipients':
+          peopleCalls++;
+          return peopleReply?.future ?? _reply(savedPeople);
+        case '/customers/27/transfers':
+          transferCalls++;
+          return _reply([_transfer('PENDING')]);
+        case '/customers/28/recipients':
+          return otherPeopleReply.future;
+        case '/customers/28/transfers':
+          return _reply([]);
+        default:
+          fail('Unexpected request: ${request.url.path}');
+      }
+    });
+
+    await _loadFonts(tester);
+    await tester.pumpWidget(WiremitApp(client: client));
+    await tester.pumpAndSettle();
+    await _tap(tester, 'Sam');
+    await _pullToRefresh(tester);
+    await tester.pumpAndSettle();
+    expect((peopleCalls, transferCalls), (2, 2));
+
+    peopleReply = Completer();
+    await _tap(tester, 'Transfers');
+    expect(find.text('Chipo Dube'), findsOneWidget);
+    expect((peopleCalls, transferCalls), (3, 3));
+    await _tap(tester, 'People');
+    expect(find.text('Chipo Dube'), findsOneWidget);
+    expect((peopleCalls, transferCalls), (3, 3));
+    peopleReply.complete(_reply({'detail': 'Refresh failed'}, 503));
+    peopleReply = null;
+    await tester.pumpAndSettle();
+    expect(find.text('Chipo Dube'), findsOneWidget);
+    expect(find.text("Couldn't refresh"), findsOneWidget);
+    expect(find.byType(Loading), findsNothing);
+
+    savedPeople = [_otherRecipient];
+    await _tap(tester, 'Retry');
+    expect(find.text('Farai Banda'), findsOneWidget);
+    expect(find.text("Couldn't refresh"), findsNothing);
+    await _pullToRefresh(tester);
+    await tester.pumpAndSettle();
+    expect((peopleCalls, transferCalls), (5, 3));
+
+    await _tap(tester, 'Transfers');
+    await _pullToRefresh(tester);
+    await tester.pumpAndSettle();
+    expect((peopleCalls, transferCalls), (7, 5));
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pumpAndSettle();
+    expect((peopleCalls, transferCalls), (8, 6));
+
+    peopleReply = Completer();
+    await _tap(tester, 'Home');
+    expect(find.text('Farai'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Switch account'));
+    await tester.pumpAndSettle();
+    expect(accountCalls, 2);
+    await _tap(tester, 'Ropa');
+    peopleReply.complete(_reply([_recipient]));
+    await tester.pumpAndSettle();
+    expect(find.text('Hi, Ropa'), findsOneWidget);
+    expect(find.byType(Loading), findsOneWidget);
+    expect(find.text('Chipo'), findsNothing);
+    expect(find.text('Farai'), findsNothing);
+    otherPeopleReply.complete(_reply([]));
+    await tester.pumpAndSettle();
+    expect(find.text('No saved people yet.'), findsOneWidget);
+    expect(find.text('No transfers yet.'), findsOneWidget);
+    expect(find.text('Chipo'), findsNothing);
+    expect(find.text('Farai'), findsNothing);
+  });
+
+  testWidgets('shows the API message when a cached pending transfer is paid', (
+    tester,
+  ) async {
+    _phoneSize(tester, const Size(390, 844));
+    var status = 'PENDING';
+    var detailCalls = 0;
+    var cancelCalls = 0;
+    final staleDetail = Completer<http.Response>();
+    final client = MockClient((request) async {
+      switch ((request.method, request.url.path)) {
+        case ('GET', '/customers'):
+          return _reply([_customer]);
+        case ('GET', '/customers/27/recipients'):
+          return _reply([_recipient]);
+        case ('GET', '/customers/27/transfers'):
+          return _reply([_transfer(status)]);
+        case ('GET', '/transfers/51'):
+          if (++detailCalls == 2) return staleDetail.future;
+          return _reply(_transfer(status));
+        case ('PATCH', '/transfers/51/cancel'):
+          cancelCalls++;
+          status = 'PAID';
+          return _reply({
+            'detail': 'This transfer has already been paid.',
+          }, 409);
+        default:
+          fail('Unexpected request: ${request.url.path}');
+      }
+    });
+
+    await _loadFonts(tester);
+    await tester.pumpWidget(WiremitApp(client: client));
+    await tester.pumpAndSettle();
+    await _tap(tester, 'Sam');
+    await _tap(tester, 'Chipo Dube');
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    await _tap(tester, 'Chipo Dube');
+    expect(detailCalls, 2);
+    expect(find.text('Pending'), findsOneWidget);
+    expect(find.byType(Loading), findsNothing);
+
+    await _tap(tester, 'Cancel transfer');
+    await _tap(tester, 'Yes, cancel transfer');
+    expect(cancelCalls, 1);
+    expect(find.text('This transfer has already been paid.'), findsOneWidget);
+    staleDetail.complete(_reply(_transfer('PENDING')));
+    await tester.pumpAndSettle();
+    expect(detailCalls, 3);
+    expect(find.text('Paid'), findsOneWidget);
+    expect(find.text('Cancel transfer'), findsNothing);
+    expect(find.text('This transfer has already been paid.'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text(r'$0.00'), findsOneWidget);
+  });
+
+  testWidgets('reuses limits while fetching updated limits for a new send', (
+    tester,
+  ) async {
+    _phoneSize(tester, const Size(390, 844));
+    var limitCalls = 0;
+    final updatedLimits = Completer<http.Response>();
+    final client = MockClient((request) async {
+      return switch (request.url.path) {
+        '/customers' => _reply([_customer]),
+        '/customers/27/recipients' => _reply([_recipient]),
+        '/customers/27/transfers' => _reply([]),
+        '/transfer-limits' when ++limitCalls == 1 => _reply({
+          'currency': 'USD',
+          'minimumAmount': '10.00',
+          'maximumAmount': '1000.00',
+        }),
+        '/transfer-limits' => updatedLimits.future,
+        _ => fail('Unexpected request: ${request.url.path}'),
+      };
+    });
+
+    await _loadFonts(tester);
+    await tester.pumpWidget(WiremitApp(client: client));
+    await tester.pumpAndSettle();
+    await _tap(tester, 'Sam');
+    await _tap(tester, 'Chipo');
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    await _tap(tester, 'Chipo');
+    expect(limitCalls, 2);
+    expect(find.text(r'From $10.00 to $1,000.00'), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
+    updatedLimits.complete(
+      _reply({
+        'currency': 'USD',
+        'minimumAmount': '20.00',
+        'maximumAmount': '1000.00',
+      }),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(r'From $20.00 to $1,000.00'), findsOneWidget);
   });
 }

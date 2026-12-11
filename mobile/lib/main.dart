@@ -115,30 +115,37 @@ class _Welcome extends StatelessWidget {
         ),
         Padding(
           padding: gutter,
-          child: LoadPanel(
-            load: api.customers,
-            builder: (people, _) => people.isEmpty
-                ? const BlankCard('No sample accounts are available.')
-                : Column(
-                    spacing: 12,
-                    children: [
-                      for (var i = 0; i < people.length; i += 2)
-                        IntrinsicHeight(
-                          child: Row(
-                            spacing: 12,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              for (var j = i; j < i + 2; j++)
-                                Expanded(
-                                  child: j < people.length
-                                      ? _AccountCard(people[j], onChoose)
-                                      : const SizedBox.shrink(),
-                                ),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
+          child: WatchRequests(
+            requests: [api.customers],
+            builder: (context) => LoadPanel(
+              data: api.customers.data,
+              error: api.customers.error,
+              refresh: api.customers.refresh,
+              builder: (people, warning) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 12,
+                children: [
+                  ?warning,
+                  if (people.isEmpty)
+                    const BlankCard('No sample accounts are available.'),
+                  for (var i = 0; i < people.length; i += 2)
+                    IntrinsicHeight(
+                      child: Row(
+                        spacing: 12,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (var j = i; j < i + 2; j++)
+                            Expanded(
+                              child: j < people.length
+                                  ? _AccountCard(people[j], onChoose)
+                                  : const SizedBox.shrink(),
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
         ),
       ],
@@ -220,117 +227,143 @@ class _Home extends StatefulWidget {
 
 class _HomeState extends State<_Home> {
   int _tab = 0;
-  int _activityVersion = 0;
   String _status = '';
 
-  void _send(List<Person> people, [Person? person]) {
+  void _send([Person? person]) {
     openPage<void>(
       context,
-      SendScreen(
-        api: widget.api,
-        customer: widget.customer,
-        people: people,
-        person: person,
-        onSent: () => setState(() => _activityVersion++),
+      SendScreen(api: widget.api, customer: widget.customer, person: person),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final people = widget.api.recipients(widget.customer.id);
+    final transfers = widget.api.transfers(widget.customer.id);
+    final requests = [people, if (_tab != 2) transfers];
+
+    Future<void> refresh() async {
+      await Future.wait([for (final request in requests) request.refresh()]);
+    }
+
+    return Scaffold(
+      body: WatchRequests(
+        key: ValueKey(_tab),
+        requests: requests,
+        builder: (context) {
+          final savedPeople = people.data;
+          final activity = transfers.data;
+          return DesignPage(
+            lightIcons: _tab != 2,
+            onRefresh: refresh,
+            footer: _BottomBar(_tab, (index) => setState(() => _tab = index)),
+            children: [
+              if (_tab == 2)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    topInset(context, 30),
+                    20,
+                    0,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 14,
+                    children: [
+                      Text('People', style: display(28)),
+                      LoadPanel(
+                        data: savedPeople,
+                        error: people.error,
+                        refresh: refresh,
+                        builder: (people, warning) => Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            ?warning,
+                            RecipientList(people: people),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                LoadPanel(
+                  data: savedPeople != null && activity != null
+                      ? (people: savedPeople, transfers: activity)
+                      : null,
+                  error: savedPeople == null || activity == null
+                      ? (savedPeople == null ? people.error : null) ??
+                            (activity == null ? transfers.error : null)
+                      : transfers.error ?? people.error,
+                  refresh: refresh,
+                  placeholder: (panel) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (_tab == 0)
+                        _homeHeader(context, const [], null)
+                      else
+                        const TransfersHeader(transfers: []),
+                      Padding(padding: gutter, child: panel),
+                    ],
+                  ),
+                  builder: (data, warning) =>
+                      _activity(context, data.people, data.transfers, warning),
+                ),
+            ],
+          );
+        },
       ),
     );
   }
 
-  Future<({List<Transfer> transfers, List<Person> people})> _load() async {
-    final (transfers, people) = await (
-      widget.api.transfers(widget.customer.id),
-      widget.api.recipients(widget.customer.id),
-    ).wait;
-    return (transfers: transfers, people: people);
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    body: DesignPage(
-      key: ValueKey(_tab),
-      lightIcons: _tab != 2,
-      footer: _BottomBar(_tab, (index) => setState(() => _tab = index)),
+  Widget _activity(
+    BuildContext context,
+    List<Person> people,
+    List<Transfer> transfers,
+    Widget? warning,
+  ) {
+    final byId = {for (final person in people) person.id: person};
+    final feed = TransferFeed(
+      transfers: transfers,
+      people: byId,
+      recent: _tab == 0,
+      status: _status,
+      open: (transfer) => openPage<void>(
+        context,
+        TransferDetail(
+          api: widget.api,
+          id: transfer.id,
+          customer: widget.customer,
+          person: byId[transfer.recipientId],
+        ),
+      ),
+    );
+    if (_tab == 0) {
+      return _homeContent(context, people, transfers, feed, warning);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_tab == 2)
-          Padding(
-            padding: EdgeInsets.fromLTRB(20, topInset(context, 30), 20, 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 14,
-              children: [
-                Text('People', style: display(28)),
-                LoadPanel(
-                  load: () => widget.api.recipients(widget.customer.id),
-                  builder: (people, _) => RecipientList(people: people),
-                ),
-              ],
-            ),
-          )
-        else
-          LoadPanel(
-            key: ValueKey(_activityVersion),
-            load: _load,
-            placeholder: (panel) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_tab == 0)
-                  _homeHeader(context, const [], null)
-                else
-                  const TransfersHeader(transfers: []),
-                Padding(padding: gutter, child: panel),
-              ],
-            ),
-            builder: (data, reload) {
-              final byId = {
-                for (final person in data.people) person.id: person,
-              };
-              final feed = TransferFeed(
-                transfers: data.transfers,
-                people: byId,
-                recent: _tab == 0,
-                status: _status,
-                open: (transfer) async {
-                  await openPage<void>(
-                    context,
-                    TransferDetail(
-                      api: widget.api,
-                      id: transfer.id,
-                      customer: widget.customer,
-                      person: byId[transfer.recipientId],
-                    ),
-                  );
-                  reload();
-                },
-              );
-              return _tab == 0
-                  ? _homeContent(context, data.people, data.transfers, feed)
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        TransfersHeader(transfers: data.transfers),
-                        Padding(
-                          padding: gutter,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            spacing: 14,
-                            children: [
-                              StatusFilter(
-                                selected: _status,
-                                transfers: data.transfers,
-                                onSelect: (status) =>
-                                    setState(() => _status = status),
-                              ),
-                              feed,
-                            ],
-                          ),
-                        ),
-                      ],
-                    );
-            },
+        TransfersHeader(transfers: transfers),
+        Padding(
+          padding: gutter,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 14,
+            children: [
+              ?warning,
+              StatusFilter(
+                selected: _status,
+                transfers: transfers,
+                onSelect: (status) => setState(() => _status = status),
+              ),
+              feed,
+            ],
           ),
+        ),
       ],
-    ),
-  );
+    );
+  }
 
   Widget _homeHeader(
     BuildContext context,
@@ -400,6 +433,7 @@ class _HomeState extends State<_Home> {
     List<Person> people,
     List<Transfer> transfers,
     Widget feed,
+    Widget? warning,
   ) {
     final quick = [
       ...people.where((person) => person.pinned),
@@ -411,7 +445,7 @@ class _HomeState extends State<_Home> {
         _homeHeader(
           context,
           transfers.where((item) => item.status == 'PENDING').toList(),
-          () => _send(people),
+          _send,
         ),
         Padding(
           padding: gutter,
@@ -419,6 +453,7 @@ class _HomeState extends State<_Home> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 14,
             children: [
+              ?warning,
               Surface(
                 raised: true,
                 padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
@@ -445,7 +480,7 @@ class _HomeState extends State<_Home> {
                           for (final person in quick)
                             Expanded(
                               child: InkWell(
-                                onTap: () => _send(people, person),
+                                onTap: () => _send(person),
                                 child: Column(
                                   spacing: 7,
                                   children: [

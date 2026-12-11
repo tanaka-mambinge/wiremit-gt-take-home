@@ -1,11 +1,14 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'api.dart';
+import 'cached_request.dart';
 
 abstract final class Palette {
   static const page = Color(0xFFF4F6F3);
@@ -92,11 +95,13 @@ class DesignPage extends StatefulWidget {
     required this.children,
     this.footer,
     this.lightIcons = false,
+    this.onRefresh,
   });
 
   final List<Widget> children;
   final Widget? footer;
   final bool lightIcons;
+  final Future<void> Function()? onRefresh;
 
   @override
   State<DesignPage> createState() => _DesignPageState();
@@ -109,6 +114,13 @@ class _DesignPageState extends State<DesignPage> {
   Widget build(BuildContext context) {
     final light = widget.lightIcons;
     final statusHeight = MediaQuery.paddingOf(context).top;
+    final refresh = widget.onRefresh;
+    final list = ListView(
+      physics: refresh == null ? null : const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.only(bottom: 20),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      children: widget.children,
+    );
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
@@ -136,12 +148,9 @@ class _DesignPageState extends State<DesignPage> {
                       }
                       return false;
                     },
-                    child: ListView(
-                      padding: const EdgeInsets.only(bottom: 20),
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      children: widget.children,
-                    ),
+                    child: refresh == null
+                        ? list
+                        : RefreshIndicator(onRefresh: refresh, child: list),
                   ),
                 ),
                 ?widget.footer,
@@ -567,64 +576,129 @@ class Loading extends StatelessWidget {
   const Loading({super.key});
 
   @override
-  Widget build(BuildContext context) => const Surface(
-    padding: EdgeInsets.all(18),
-    child: Center(
-      child: SizedBox.square(
-        dimension: 24,
-        child: CircularProgressIndicator(
-          strokeWidth: 2,
-          semanticsLabel: 'Loading',
-        ),
+  Widget build(BuildContext context) => Semantics(
+    label: 'Loading',
+    child: Surface(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 10,
+        children: [
+          for (final width in [120.0, 76.0])
+            Container(
+              width: width,
+              height: 12,
+              decoration: BoxDecoration(
+                color: Palette.tint,
+                borderRadius: BorderRadius.circular(6),
+              ),
+            ),
+        ],
       ),
     ),
   );
 }
 
-class LoadPanel<T> extends StatefulWidget {
-  const LoadPanel({
+class WatchRequests extends StatefulWidget {
+  const WatchRequests({
     super.key,
-    required this.load,
+    required this.requests,
     required this.builder,
-    this.placeholder,
   });
-  final Future<T> Function() load;
-  final Widget Function(Widget panel)? placeholder;
-  final Widget Function(T data, VoidCallback reload) builder;
+
+  final List<CachedRequest<Object>> requests;
+  final WidgetBuilder builder;
 
   @override
-  State<LoadPanel<T>> createState() => _LoadPanelState<T>();
+  State<WatchRequests> createState() => _WatchRequestsState();
 }
 
-class _LoadPanelState<T> extends State<LoadPanel<T>> {
-  late Future<T> _future = widget.load();
+class _WatchRequestsState extends State<WatchRequests> {
+  late final AppLifecycleListener _lifecycle;
+  late Listenable _changes;
 
-  void _reload() {
-    if (!mounted) return;
-    final future = widget.load();
-    setState(() {
-      _future = future;
-    });
+  @override
+  void initState() {
+    super.initState();
+    _changes = Listenable.merge(widget.requests);
+    _refresh();
+    _lifecycle = AppLifecycleListener(onResume: _refresh);
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<T>(
-    future: _future,
-    builder: (context, snapshot) {
-      if (snapshot.connectionState != ConnectionState.done) {
-        return widget.placeholder?.call(const Loading()) ?? const Loading();
-      }
-      if (snapshot.hasError) {
-        final error = snapshot.error;
-        final problem = Problem(
-          error is ApiError ? error.displayMessage : "Couldn't load this.",
-          retry: _reload,
-        );
-        return widget.placeholder?.call(problem) ?? problem;
-      }
-      return widget.builder(snapshot.requireData, _reload);
-    },
+  void didUpdateWidget(WatchRequests oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!listEquals(widget.requests, oldWidget.requests)) {
+      _changes = Listenable.merge(widget.requests);
+      _refresh();
+    }
+  }
+
+  void _refresh() {
+    for (final request in widget.requests) {
+      unawaited(request.refresh());
+    }
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _changes,
+    builder: (context, _) => widget.builder(context),
   );
+}
+
+class LoadPanel<T extends Object> extends StatelessWidget {
+  const LoadPanel({
+    super.key,
+    required this.data,
+    required this.error,
+    required this.refresh,
+    required this.builder,
+    this.placeholder,
+  });
+
+  final T? data;
+  final Object? error;
+  final Future<void> Function() refresh;
+  final Widget Function(Widget panel)? placeholder;
+  final Widget Function(T data, Widget? warning) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final data = this.data;
+    final error = this.error;
+    if (data != null) {
+      return builder(
+        data,
+        error == null
+            ? null
+            : Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 4,
+                children: [
+                  Text(
+                    "Couldn't refresh",
+                    style: type(13, color: Palette.muted),
+                  ),
+                  TextButton(onPressed: refresh, child: const Text('Retry')),
+                ],
+              ),
+      );
+    }
+    final panel = error == null
+        ? const Loading()
+        : Problem(
+            error is ApiError ? error.displayMessage : "Couldn't load this.",
+            retry: refresh,
+          );
+    return placeholder?.call(panel) ?? panel;
+  }
 }
 
 Future<T?> openPage<T>(BuildContext context, Widget page) =>

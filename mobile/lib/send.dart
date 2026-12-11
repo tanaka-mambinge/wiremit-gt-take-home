@@ -16,15 +16,11 @@ class SendScreen extends StatefulWidget {
     super.key,
     required this.api,
     required this.customer,
-    required this.people,
-    required this.onSent,
     this.person,
   });
 
   final TransfersApi api;
   final Person customer;
-  final List<Person> people;
-  final VoidCallback onSent;
   final Person? person;
 
   @override
@@ -33,7 +29,6 @@ class SendScreen extends StatefulWidget {
 
 class _SendScreenState extends State<SendScreen> {
   final _amount = TextEditingController();
-  late Future<Limits> _limits = widget.api.limits();
   late Person? _person = widget.person;
   late _Step _step = widget.person == null ? _Step.who : _Step.amount;
 
@@ -142,7 +137,6 @@ class _SendScreenState extends State<SendScreen> {
         _transfer = transfer;
         _step = _Step.done;
       });
-      widget.onSent();
     } on ApiError catch (error) {
       if (mounted) setState(() => _sendError = error.displayMessage);
     } finally {
@@ -150,122 +144,137 @@ class _SendScreenState extends State<SendScreen> {
     }
   }
 
-  Widget _whoPage() => DesignPage(
-    key: const ValueKey(_Step.who),
-    children: [
-      PageTop(_back),
-      Padding(
-        padding: gutter,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 14,
-          children: [
-            Text('Who are you\nsending to?', style: display(28)),
-            RecipientList(people: widget.people, onChoose: _choose),
-          ],
+  Widget _whoPage() {
+    final people = widget.api.recipients(widget.customer.id);
+    return DesignPage(
+      key: const ValueKey(_Step.who),
+      children: [
+        PageTop(_back),
+        Padding(
+          padding: gutter,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 14,
+            children: [
+              Text('Who are you\nsending to?', style: display(28)),
+              LoadPanel(
+                data: people.data,
+                error: people.error,
+                refresh: people.refresh,
+                builder: (people, warning) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ?warning,
+                    RecipientList(people: people, onChoose: _choose),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _amountPage() {
+    final request = widget.api.limits;
+    final limits = request.data;
+    final person = _person!;
+    return DesignPage(
+      key: const ValueKey(_Step.amount),
+      footer: PageFoot(
+        PageButton(
+          'Continue',
+          onPressed:
+              _quote == null ||
+                  _quoting ||
+                  limits == null ||
+                  _validCents(limits) == null
+              ? null
+              : _continue,
         ),
       ),
-    ],
-  );
-
-  Widget _amountPage() => FutureBuilder<Limits>(
-    future: _limits,
-    builder: (context, snapshot) {
-      final limits = snapshot.data;
-      final person = _person!;
-      return DesignPage(
-        key: const ValueKey(_Step.amount),
-        footer: PageFoot(
-          PageButton(
-            'Continue',
-            onPressed: _quote == null || _quoting ? null : _continue,
-          ),
-        ),
-        children: [
-          PageTop(_back),
-          Padding(
-            padding: gutter,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 18,
-              children: [
-                Text(
-                  'How much?',
-                  style: display(28),
-                  textAlign: TextAlign.center,
-                ),
-                Center(
-                  child: Surface(
-                    radius: 999,
-                    padding: const EdgeInsets.fromLTRB(7, 7, 17, 7),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: 10,
-                      children: [
-                        Avatar(person, size: 32),
-                        Flexible(
-                          child: Text(
-                            person.fullName,
-                            style: type(15, weight: FontWeight.w700),
-                          ),
+      children: [
+        PageTop(_back),
+        Padding(
+          padding: gutter,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 18,
+            children: [
+              Text(
+                'How much?',
+                style: display(28),
+                textAlign: TextAlign.center,
+              ),
+              Center(
+                child: Surface(
+                  radius: 999,
+                  padding: const EdgeInsets.fromLTRB(7, 7, 17, 7),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 10,
+                    children: [
+                      Avatar(person, size: 32),
+                      Flexible(
+                        child: Text(
+                          person.fullName,
+                          style: type(15, weight: FontWeight.w700),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-                if (snapshot.hasError)
-                  Problem(
-                    snapshot.error is ApiError
-                        ? (snapshot.error as ApiError).displayMessage
-                        : "Couldn't load the transfer limits.",
-                    retry: () {
-                      final limits = widget.api.limits();
-                      setState(() {
-                        _limits = limits;
-                      });
-                    },
-                  )
-                else if (limits == null)
-                  const Loading()
-                else ...[
-                  Padding(
-                    padding: const EdgeInsets.only(top: 28),
-                    child: _AmountField(_amount, () => _updateQuote(limits)),
-                  ),
-                  Text(
-                    'From ${moneyText(limits.minimum)} to ${moneyText(limits.maximum)}',
-                    textAlign: TextAlign.center,
-                    style: type(
-                      14,
-                      color:
-                          _amount.text.isNotEmpty && _validCents(limits) == null
-                          ? Palette.error
-                          : Palette.muted,
+              ),
+              LoadPanel(
+                data: limits,
+                error: request.error,
+                refresh: request.refresh,
+                builder: (limits, warning) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 18,
+                  children: [
+                    ?warning,
+                    Padding(
+                      padding: const EdgeInsets.only(top: 28),
+                      child: _AmountField(_amount, () => _updateQuote(limits)),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 20),
-                    // faded while the figures are out of date
-                    child: AnimatedOpacity(
-                      opacity: _quoting ? .45 : 1,
-                      duration: const Duration(milliseconds: 150),
-                      child: _CostCard(
-                        person: person,
-                        quote: _quote,
-                        editing: true,
+                    Text(
+                      'From ${moneyText(limits.minimum)} to ${moneyText(limits.maximum)}',
+                      textAlign: TextAlign.center,
+                      style: type(
+                        14,
+                        color:
+                            _amount.text.isNotEmpty &&
+                                _validCents(limits) == null
+                            ? Palette.error
+                            : Palette.muted,
                       ),
                     ),
-                  ),
-                  if (_quoteError != null)
-                    Problem(_quoteError!, retry: () => _updateQuote(limits)),
-                ],
-              ],
-            ),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 20),
+                      // faded while the figures are out of date
+                      child: AnimatedOpacity(
+                        opacity: _quoting ? .45 : 1,
+                        duration: const Duration(milliseconds: 150),
+                        child: _CostCard(
+                          person: person,
+                          quote: _quote,
+                          editing: true,
+                        ),
+                      ),
+                    ),
+                    if (_quoteError != null)
+                      Problem(_quoteError!, retry: () => _updateQuote(limits)),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
-      );
-    },
-  );
+        ),
+      ],
+    );
+  }
 
   Widget _checkPage(BuildContext context) {
     final person = _person!;
@@ -369,26 +378,32 @@ class _SendScreenState extends State<SendScreen> {
       if (!didPop && !_canLeave) _back();
     },
     child: Scaffold(
-      body: switch (_step) {
-        _Step.who => _whoPage(),
-        _Step.amount => _amountPage(),
-        _Step.check => _checkPage(context),
-        _Step.done => DesignPage(
-          key: const ValueKey(_Step.done),
-          footer: PageFoot(PageButton('Done', onPressed: _back)),
-          children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(20, topInset(context, 28), 20, 0),
-              child: Receipt(
-                transfer: _transfer!,
-                customer: widget.customer,
-                person: _person,
-                sent: true,
+      body: WatchRequests(
+        requests: [
+          if (_step == _Step.who) widget.api.recipients(widget.customer.id),
+          if (_step == _Step.amount || _step == _Step.check) widget.api.limits,
+        ],
+        builder: (context) => switch (_step) {
+          _Step.who => _whoPage(),
+          _Step.amount => _amountPage(),
+          _Step.check => _checkPage(context),
+          _Step.done => DesignPage(
+            key: const ValueKey(_Step.done),
+            footer: PageFoot(PageButton('Done', onPressed: _back)),
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(20, topInset(context, 28), 20, 0),
+                child: Receipt(
+                  transfer: _transfer!,
+                  customer: widget.customer,
+                  person: _person,
+                  sent: true,
+                ),
               ),
-            ),
-          ],
-        ),
-      },
+            ],
+          ),
+        },
+      ),
     ),
   );
 }

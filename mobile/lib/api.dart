@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import 'cached_request.dart';
+
 typedef Json = Map<String, dynamic>;
 typedef Money = ({String amount, String fee, String total});
 
@@ -132,34 +134,56 @@ class TransfersApi {
     return data;
   }
 
-  Future<List<Person>> customers() => _people('/customers');
+  late final customers = CachedRequest(() => _people('/customers'));
 
-  String _recipients(int customerId) => '/customers/$customerId/recipients';
+  final _recipients = <int, CachedRequest<List<Person>>>{};
+  final _transfers = <int, CachedRequest<List<Transfer>>>{};
+  final _details = <(int, int), CachedRequest<Transfer>>{};
 
-  Future<List<Person>> recipients(int customerId) =>
-      _people(_recipients(customerId));
+  CachedRequest<List<Person>> recipients(int customerId) =>
+      _recipients.putIfAbsent(
+        customerId,
+        () => CachedRequest(() => _people('/customers/$customerId/recipients')),
+      );
 
   Future<List<Person>> _people(String path) async {
     final rows = await _request('GET', path) as List;
     return rows.cast<Json>().map(Person.fromJson).toList();
   }
 
-  Future<Limits> limits() async =>
-      Limits.fromJson(await _request('GET', '/transfer-limits') as Json);
+  late final limits = CachedRequest(
+    () async =>
+        Limits.fromJson(await _request('GET', '/transfer-limits') as Json),
+  );
 
   Future<Money> quote(String amount) async => _money(
     await _request('POST', '/transfers/quote', body: {'amount': amount})
         as Json,
   );
 
-  Future<List<Transfer>> transfers(int customerId) async {
+  CachedRequest<List<Transfer>> transfers(int customerId) =>
+      _transfers.putIfAbsent(
+        customerId,
+        () => CachedRequest(() => _loadTransfers(customerId)),
+      );
+
+  Future<List<Transfer>> _loadTransfers(int customerId) async {
     final rows =
         await _request('GET', '/customers/$customerId/transfers') as List;
     return rows.cast<Json>().map(Transfer.fromJson).toList();
   }
 
-  Future<Transfer> transfer(int id) async =>
-      Transfer.fromJson(await _request('GET', '/transfers/$id') as Json);
+  CachedRequest<Transfer> transfer(int customerId, int id) =>
+      _details.putIfAbsent(
+        (customerId, id),
+        () => CachedRequest(() async {
+          final json = await _request('GET', '/transfers/$id') as Json;
+          if (json['customerId'] != customerId) {
+            throw const ApiError('Transfer not found.');
+          }
+          return Transfer.fromJson(json);
+        }),
+      );
 
   Future<Transfer> send(int customerId, int recipientId, String amount) async {
     final json =
@@ -173,12 +197,35 @@ class TransfersApi {
               },
             )
             as Json;
-    return Transfer.fromJson(json);
+    final transfer = Transfer.fromJson(json);
+    _revalidateTransfers(customerId, transfer.id, transfer);
+    return transfer;
   }
 
-  Future<Transfer> cancel(int id) async => Transfer.fromJson(
-    await _request('PATCH', '/transfers/$id/cancel') as Json,
-  );
+  Future<void> cancel(int customerId, int id) async {
+    Transfer? updated;
+    try {
+      final json = await _request('PATCH', '/transfers/$id/cancel') as Json;
+      updated = Transfer.fromJson(json);
+    } finally {
+      _revalidateTransfers(customerId, id, updated);
+    }
+  }
+
+  void _revalidateTransfers(int customerId, int id, Transfer? updated) {
+    final list = transfers(customerId);
+    final current = list.data;
+    List<Transfer>? updatedList;
+    if (current != null && updated != null) {
+      updatedList = [
+        if (!current.any((item) => item.id == id)) updated,
+        for (final item in current)
+          if (item.id == id) updated else item,
+      ];
+    }
+    list.revalidateAfterWrite(updatedList);
+    transfer(customerId, id).revalidateAfterWrite(updated);
+  }
 }
 
 int? centsOf(String text) {

@@ -657,16 +657,8 @@ class TransferDetail extends StatefulWidget {
 }
 
 class _TransferDetailState extends State<TransferDetail> {
-  late Future<Transfer> _transfer = widget.api.transfer(widget.id);
   bool _busy = false;
   String? _error;
-
-  void _reload() {
-    final future = widget.api.transfer(widget.id);
-    setState(() {
-      _transfer = future;
-    });
-  }
 
   Future<void> _cancel() async {
     if (_busy) return;
@@ -680,41 +672,29 @@ class _TransferDetailState extends State<TransferDetail> {
       _error = null;
     });
     try {
-      final transfer = await widget.api.cancel(widget.id);
-      if (mounted) {
-        setState(() {
-          _transfer = Future.value(transfer);
-        });
-      }
+      await widget.api.cancel(widget.customer.id, widget.id);
     } on ApiError catch (error) {
-      if (mounted) {
-        setState(() => _error = error.displayMessage);
-        _reload();
-      }
+      if (mounted) setState(() => _error = error.displayMessage);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !_busy,
-    child: Scaffold(
-      body: FutureBuilder<Transfer>(
-        future: _transfer,
-        builder: (context, snapshot) {
-          final transfer = snapshot.data;
-          return DesignPage(
-            footer: transfer?.status == 'PENDING'
+  Widget build(BuildContext context) {
+    final request = widget.api.transfer(widget.customer.id, widget.id);
+    return PopScope(
+      canPop: !_busy,
+      child: Scaffold(
+        body: WatchRequests(
+          requests: [request],
+          builder: (context) => DesignPage(
+            footer: request.data?.status == 'PENDING'
                 ? PageFoot(
                     PageButton(
                       _busy ? 'Cancelling…' : 'Cancel transfer',
                       outlined: true,
-                      onPressed:
-                          _busy ||
-                              snapshot.connectionState != ConnectionState.done
-                          ? null
-                          : _cancel,
+                      onPressed: _busy ? null : _cancel,
                     ),
                   )
                 : null,
@@ -729,31 +709,32 @@ class _TransferDetailState extends State<TransferDetail> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 12,
                   children: [
-                    if (snapshot.hasError)
-                      Problem(
-                        snapshot.error is ApiError
-                            ? (snapshot.error as ApiError).displayMessage
-                            : "Couldn't load the transfer.",
-                        retry: _reload,
-                      )
-                    else if (transfer == null)
-                      const Loading()
-                    else
-                      Receipt(
-                        transfer: transfer,
-                        customer: widget.customer,
-                        person: widget.person,
-                      ),
                     if (_error != null) Problem(_error!),
+                    LoadPanel(
+                      data: request.data,
+                      error: request.error,
+                      refresh: request.refresh,
+                      builder: (transfer, warning) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ?warning,
+                          Receipt(
+                            transfer: transfer,
+                            customer: widget.customer,
+                            person: widget.person,
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
             ],
-          );
-        },
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 Future<T?> _showTransferSheet<T>(BuildContext context, WidgetBuilder builder) =>
