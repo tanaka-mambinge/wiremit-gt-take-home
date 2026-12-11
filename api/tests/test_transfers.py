@@ -90,6 +90,25 @@ class TransferApiTests(TestCase):
         self.assertTrue(paid)
         self.assertEqual({transfer["status"] for transfer in paid}, {"PAID"})
 
+    def test_quotes_a_fee_without_saving(self):
+        before = len(self.client.get("/customers/1/transfers").json())
+
+        quote = self.client.post("/transfers/quote", json={"amount": "100"})
+
+        self.assertEqual(quote.json(), {"amount": "100.00", "fee": "3.00", "total": "103.00"})
+        self.assertEqual(len(self.client.get("/customers/1/transfers").json()), before)
+        self.assertEqual(self.client.post("/transfers/quote", json={"amount": "5"}).status_code, 400)
+
+    def test_adds_and_edits_a_recipient(self):
+        created = self.client.post("/customers/1/recipients", json={"fullName": " Sam Test ", "phone": "+263 77 000 0000"})
+        recipient = created.json()
+        url = f"/customers/1/recipients/{recipient['id']}"
+
+        self.assertEqual((created.status_code, recipient["fullName"], recipient["pinned"]), (201, "Sam Test", False))
+        self.assertTrue(self.client.patch(url, json={"pinned": True}).json()["pinned"])
+        self.assertEqual(self.client.patch(url, json={"fullName": "  "}).status_code, 400)
+        self.assertEqual(self.client.patch(url.replace("/1/", "/2/"), json={"pinned": False}).status_code, 404)
+
     def test_list_errors(self):
         injection = self.client.get("/customers/1/transfers", params={"status": "PAID' OR '1'='1"})
 

@@ -20,6 +20,9 @@ class Customer(Base):
     full_name: Mapped[str]
     phone: Mapped[str]
 
+    def serialize(self):
+        return {"id": self.id, "fullName": self.full_name, "phone": self.phone}
+
 
 class Recipient(Base):
     __tablename__ = "recipients"
@@ -28,7 +31,10 @@ class Recipient(Base):
     customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"))
     full_name: Mapped[str]
     phone: Mapped[str]
-    pinned: Mapped[bool]
+    pinned: Mapped[bool] = mapped_column(server_default="false")
+
+    def serialize(self):
+        return {"id": self.id, "fullName": self.full_name, "phone": self.phone, "pinned": self.pinned}
 
 
 class Transfer(Base):

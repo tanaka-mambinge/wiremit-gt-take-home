@@ -45,6 +45,9 @@ docker compose down -v
 | `PATCH /transfers/{id}/cancel` | Cancels a pending transfer | `404`, `409` |
 | `GET /customers/{id}/transfers` | Lists newest first, optional `?status=PAID` | `400`, `404` |
 
+The mobile app also uses `GET /customers`, `GET` and `POST /customers/{id}/recipients`,
+`PATCH /customers/{id}/recipients/{recipientId}`, `GET /transfer-limits` and `POST /transfers/quote`.
+
 Create a transfer:
 
 ```bash

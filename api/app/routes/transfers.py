@@ -4,7 +4,9 @@ from fastapi import APIRouter, HTTPException, Path
 from marshmallow import ValidationError
 from pydantic import BaseModel
 
-from app.schemas.transfer import LARGEST_ID, TransferCreateSchema, TransferListSchema
+from app.config import transfer_rules
+from app.schemas.transfer import LARGEST_ID, QuoteSchema, TransferCreateSchema, TransferListSchema
+from app.services.fees import calculate_fee
 from app.services.transfers import TransferService
 
 router = APIRouter()
@@ -17,6 +19,30 @@ class TransferRequest(BaseModel):
     customerId: Any = None
     recipientId: Any = None
     amount: Any = None
+
+
+class QuoteRequest(BaseModel):
+    amount: Any = None
+
+
+@router.get("/transfer-limits")
+def transfer_limits():
+    return {
+        "currency": transfer_rules.currency,
+        "minimumAmount": f"{transfer_rules.minimum_amount:.2f}",
+        "maximumAmount": f"{transfer_rules.maximum_amount:.2f}",
+    }
+
+
+# shows the fee before anything is saved
+@router.post("/transfers/quote")
+def quote_transfer(request: QuoteRequest):
+    try:
+        amount = QuoteSchema().load(request.model_dump(exclude_unset=True))["amount"]
+    except ValidationError as err:
+        raise HTTPException(400, detail=err.messages)
+    fee = calculate_fee(amount)
+    return {"amount": f"{amount:.2f}", "fee": f"{fee:.2f}", "total": f"{amount + fee:.2f}"}
 
 
 @router.post("/transfers", status_code=201)

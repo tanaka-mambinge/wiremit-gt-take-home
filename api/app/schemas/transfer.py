@@ -22,9 +22,7 @@ def id_field(name):
     )
 
 
-class TransferCreateSchema(Schema):
-    customer_id = id_field("customerId")
-    recipient_id = id_field("recipientId")
+class QuoteSchema(Schema):
     amount = fields.Decimal(
         required=True,
         error_messages={
@@ -42,6 +40,11 @@ class TransferCreateSchema(Schema):
             raise ValidationError(f"amount must be between {lowest} and {highest}.")
         if value % CENT != 0:
             raise ValidationError("amount can't have more than two decimal places.")
+
+
+class TransferCreateSchema(QuoteSchema):
+    customer_id = id_field("customerId")
+    recipient_id = id_field("recipientId")
 
     # only runs once every field above is valid
     @validates_schema
