@@ -2,12 +2,12 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="288dp" android:height="288dp"
     android:viewportWidth="288" android:viewportHeight="288">
-    <group android:scaleX="3.2" android:scaleY="3.2"
-        android:translateX="70.83" android:translateY="89.6">
-        <path android:strokeColor="@color/wiremit_green" android:strokeWidth="2.2"
-            android:strokeLineCap="round" android:strokeLineJoin="round"
-            android:pathData="M32,17 A15,15 0,1 1,2 17 A15,15 0,1 1,32 17 Z
-                M22,3.6 A15,15 0,1 1,22 30.4
-                M11,17 V11 H17 M11,11 L23,23 M23,17 V23 H17" />
+    <!-- traced from assets/wiremit-logo.png -->
+    <group android:scaleX="1.4" android:scaleY="1.4"
+        android:translateX="76.1" android:translateY="88">
+        <path android:strokeColor="@color/wiremit_green" android:strokeWidth="3.2"
+            android:pathData="M78.4,40 A38.4,38.4 0,1 1,1.6 40 A38.4,38.4 0,1 1,78.4 40 Z
+                M48.5,2.55 A38.4,38.4 0,1 1,48.5 77.45
+                M34.8,48.8 L24.2,38.4 L18.2,44.4 V25.6 H37.2 L31.4,31.3 L49,48.7 L43,54.4 H62 V35.4 L55.8,41.4 L45.4,31.2" />
     </group>
 </vector>

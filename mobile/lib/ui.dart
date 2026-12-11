@@ -221,7 +221,7 @@ class GreenHeader extends StatelessWidget {
                       right: ringRight,
                       child: const CustomPaint(
                         size: Size(230, 186.19),
-                        painter: _Rings(mark: false),
+                        painter: _Rings(),
                       ),
                     ),
                   ],
@@ -236,17 +236,17 @@ class GreenHeader extends StatelessWidget {
   );
 }
 
+// the faint rings behind the green headers
 class _Rings extends CustomPainter {
-  const _Rings({required this.mark});
-  final bool mark;
+  const _Rings();
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / 42, size.height / 34);
     final paint = Paint()
-      ..color = Palette.green.withValues(alpha: mark ? 1 : .16)
+      ..color = Palette.green.withValues(alpha: .16)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = mark ? 2.2 : 1.1;
+      ..strokeWidth = 1.1;
     canvas.drawCircle(const Offset(17, 17), 15, paint);
     final second = Path()
       ..moveTo(22, 3.6)
@@ -255,25 +255,11 @@ class _Rings extends CustomPainter {
         radius: const Radius.circular(15),
         largeArc: true,
       );
-    if (mark) {
-      paint
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round;
-      second
-        ..moveTo(11, 17)
-        ..lineTo(11, 11)
-        ..lineTo(17, 11)
-        ..moveTo(11, 11)
-        ..lineTo(23, 23)
-        ..moveTo(23, 17)
-        ..lineTo(23, 23)
-        ..lineTo(17, 23);
-    }
     canvas.drawPath(second, paint);
   }
 
   @override
-  bool shouldRepaint(_Rings oldDelegate) => mark != oldDelegate.mark;
+  bool shouldRepaint(_Rings oldDelegate) => false;
 }
 
 class WiremitLogo extends StatelessWidget {
@@ -281,31 +267,12 @@ class WiremitLogo extends StatelessWidget {
   final bool receipt;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    label: 'Wiremit',
-    excludeSemantics: true,
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        ClipRect(
-          child: CustomPaint(
-            size: Size(receipt ? 33.6 : 42, receipt ? 27.2 : 34),
-            painter: const _Rings(mark: true),
-          ),
-        ),
-        SizedBox(width: receipt ? 8 : 10),
-        Text(
-          'wiremit',
-          style: TextStyle(
-            fontFamily: 'PlusJakartaSans',
-            fontWeight: FontWeight.w800,
-            fontSize: receipt ? 19.2 : 24,
-            letterSpacing: receipt ? -.576 : -.72,
-            color: receipt ? const Color(0xFF0A2540) : Colors.white,
-          ),
-        ),
-      ],
-    ),
+  Widget build(BuildContext context) => Image.asset(
+    // white lettering on the green headers, dark on the white receipt
+    receipt ? 'assets/wiremit-logo.png' : 'assets/wiremit-logo-light.png',
+    height: receipt ? 24 : 30,
+    filterQuality: FilterQuality.medium,
+    semanticLabel: 'Wiremit',
   );
 }
 

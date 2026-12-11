@@ -21,6 +21,8 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/wiremit-logo.png
+    - assets/wiremit-logo-light.png
     - assets/avatars/
     - assets/google_fonts/
   fonts:
