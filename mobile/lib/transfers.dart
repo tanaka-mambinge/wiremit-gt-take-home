@@ -473,6 +473,7 @@ class Receipt extends StatelessWidget {
     final name = person?.fullName ?? 'Recipient unavailable';
     final money = transfer.money;
     final date = transfer.createdAt.toLocal();
+    final changed = transfer.statusChangedAt?.toLocal();
     final status = _statuses[transfer.status]!;
     final pending = transfer.status == 'PENDING';
     final amount = FittedBox(
@@ -593,9 +594,15 @@ class Receipt extends StatelessWidget {
                 AmountLine('Phone', person?.displayPhone ?? 'Unavailable'),
                 AmountLine('From', customer.fullName),
                 AmountLine(
-                  'Date',
+                  'Sent',
                   '${_day(date)} ${date.year}, ${_time(date)}',
                 ),
+                if (changed != null)
+                  AmountLine(switch (transfer.status) {
+                    'PAID' => 'Paid',
+                    'FAILED' => 'Failed',
+                    _ => 'Cancelled',
+                  }, '${_day(changed)} ${changed.year}, ${_time(changed)}'),
                 AmountLine('Transfer number', '${transfer.id}'),
               ],
             ),

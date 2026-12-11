@@ -43,13 +43,17 @@ class Transfer {
       recipientId = json['recipientId'] as int,
       money = _money(json),
       status = json['status'] as String,
-      createdAt = DateTime.parse(json['createdAt'] as String);
+      createdAt = DateTime.parse(json['createdAt'] as String),
+      statusChangedAt = DateTime.tryParse(
+        json['statusChangedAt'] as String? ?? '',
+      );
 
   final int id;
   final int recipientId;
   final Money money;
   final String status;
   final DateTime createdAt;
+  final DateTime? statusChangedAt; // null while pending
 }
 
 class Limits {
