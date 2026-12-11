@@ -12,6 +12,7 @@ Customers send money in USD to recipients they have saved.
   - `config.py`: transfer limits and fee settings.
   - `database.py`: the database connection.
 - `db/`: `schema.sql`, `sample_data.sql` and `queries.sql`.
+- `docs/`: [research and decisions](docs/research.md).
 
 ## Start the service
 
