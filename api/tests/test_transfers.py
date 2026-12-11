@@ -1,10 +1,13 @@
+from datetime import datetime
 from unittest import TestCase
 
 from fastapi.testclient import TestClient
+from psycopg.errors import CheckViolation
+from sqlalchemy.exc import IntegrityError
 
 from app.database import SessionFactory, engine
 from app.main import app
-from app.models import Recipient
+from app.models import Recipient, Transfer
 
 
 class TransferApiTests(TestCase):
@@ -32,6 +35,7 @@ class TransferApiTests(TestCase):
             (transfer["amount"], transfer["fee"], transfer["total"], transfer["status"]),
             ("100.00", "3.00", "103.00", "PENDING"),
         )
+        self.assertIsNone(transfer["statusChangedAt"])
         self.assertEqual(self.client.get(f"/transfers/{transfer['id']}").json(), transfer)
 
     def test_accepts_the_limits_and_plain_numbers(self):
@@ -88,7 +92,24 @@ class TransferApiTests(TestCase):
         second = self.client.patch(f"/transfers/{transfer_id}/cancel")
 
         self.assertEqual((first.status_code, first.json()["status"]), (200, "CANCELLED"))
+        transfer = first.json()
+        self.assertGreaterEqual(
+            datetime.fromisoformat(transfer["statusChangedAt"]), datetime.fromisoformat(transfer["createdAt"])
+        )
         self.assertEqual(second.status_code, 409)
+
+    def test_database_rejects_a_timestamp_that_does_not_match_status(self):
+        transfer_id = self.create().json()["id"]
+
+        for status in ("PENDING", "PAID"):
+            with self.subTest(status=status), SessionFactory() as session:
+                transfer = session.get(Transfer, transfer_id)
+                transfer.status = status
+                transfer.status_changed_at = transfer.created_at if status == "PENDING" else None
+
+                with self.assertRaises(IntegrityError) as error:
+                    session.flush()
+                self.assertIsInstance(error.exception.orig, CheckViolation)
 
     def test_lists_newest_first_and_filters_by_status(self):
         newest = self.create().json()["id"]

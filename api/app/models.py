@@ -48,6 +48,7 @@ class Transfer(Base):
     total: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     status: Mapped[str] = mapped_column(server_default="PENDING")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    status_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     def serialize(self):
         return {
@@ -60,4 +61,5 @@ class Transfer(Base):
             "total": f"{self.total:.2f}",
             "status": self.status,
             "createdAt": self.created_at.isoformat(),
+            "statusChangedAt": self.status_changed_at.isoformat() if self.status_changed_at is not None else None,
         }

@@ -1,4 +1,4 @@
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
 from app.database import get_session
 from app.models import Customer, Transfer
@@ -35,7 +35,7 @@ class TransferService:
             result = session.execute(
                 update(Transfer)
                 .where(Transfer.id == transfer_id, Transfer.status == "PENDING")
-                .values(status="CANCELLED")
+                .values(status="CANCELLED", status_changed_at=func.clock_timestamp())
             )
             session.commit()
             return result.rowcount == 1

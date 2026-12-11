@@ -114,6 +114,7 @@ GitHub Actions runs the same tests on every push.
 
 ## Assumptions
 
+- A transfer changes status once, and `status_changed_at` records when.
 - Monthly totals count `PENDING` and `PAID` transfers. Cancelled and failed transfers sent no money.
 - A month starts at midnight on the 1st, Harare time.
 - A recipient belongs to one customer. The database stops a customer sending to another customer's recipient.

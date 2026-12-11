@@ -29,22 +29,28 @@ INSERT INTO recipients (customer_id, full_name, phone, pinned) VALUES
 WITH this_month AS (
     SELECT date_trunc('month', now(), 'Africa/Harare') AS first_day
 )
-INSERT INTO transfers (customer_id, recipient_id, amount, fee, total, status, created_at)
-SELECT sample.*
+INSERT INTO transfers (customer_id, recipient_id, amount, fee, total, status, created_at, status_changed_at)
+SELECT customer_id, recipient_id, amount, fee, total, status, created_at,
+       CASE WHEN status <> 'PENDING' THEN LEAST(now(), created_at + time_to_finish) END
 FROM this_month AS m,
 LATERAL (VALUES
     -- Last month
-    (1, 1,  100.00,  3.00,  103.00, 'PAID',      m.first_day - INTERVAL '20 days'),
-    (1, 2,  250.00,  7.50,  257.50, 'CANCELLED', m.first_day - INTERVAL '9 days'),
-    (2, 4,  400.00, 12.00,  412.00, 'PAID',      m.first_day - INTERVAL '3 days'),
+    (1, 1,  100.00,  3.00,  103.00, 'PAID',      m.first_day - INTERVAL '20 days', INTERVAL '10 minutes'),
+    (1, 2,  250.00,  7.50,  257.50, 'CANCELLED', m.first_day - INTERVAL '9 days',  INTERVAL '5 minutes'),
+    (2, 4,  400.00, 12.00,  412.00, 'PAID',      m.first_day - INTERVAL '3 days',  INTERVAL '15 minutes'),
     -- This month
-    (1, 1, 1000.00, 30.00, 1030.00, 'PAID',      GREATEST(now() - INTERVAL '9 days', m.first_day)),
-    (1, 2,   50.00,  2.00,   52.00, 'PAID',      GREATEST(now() - INTERVAL '6 days', m.first_day)),
-    (1, 3,   80.00,  2.40,   82.40, 'FAILED',    GREATEST(now() - INTERVAL '4 days', m.first_day)),
-    (2, 5,  150.00,  4.50,  154.50, 'PENDING',   GREATEST(now() - INTERVAL '2 days', m.first_day)),
-    (3, 6,  500.00, 15.00,  515.00, 'PAID',      GREATEST(now() - INTERVAL '1 day', m.first_day)),
-    (1, 1,   66.67,  2.00,   68.67, 'PENDING',   now() - INTERVAL '3 hours'),
-    (1, 3,   10.00,  2.00,   12.00, 'CANCELLED', now() - INTERVAL '2 hours'),
-    (2, 4,  120.00,  3.60,  123.60, 'PAID',      now() - INTERVAL '90 minutes'),
-    (1, 2,   25.00,  2.00,   27.00, 'PENDING',   now() - INTERVAL '10 minutes')
-) AS sample (customer_id, recipient_id, amount, fee, total, status, created_at);
+    (1, 1, 1000.00, 30.00, 1030.00, 'PAID',
+        GREATEST(now() - INTERVAL '9 days', m.first_day), INTERVAL '15 minutes'),
+    (1, 2,   50.00,  2.00,   52.00, 'PAID',
+        GREATEST(now() - INTERVAL '6 days', m.first_day), INTERVAL '10 minutes'),
+    (1, 3,   80.00,  2.40,   82.40, 'FAILED',
+        GREATEST(now() - INTERVAL '4 days', m.first_day), INTERVAL '3 minutes'),
+    (2, 5,  150.00,  4.50,  154.50, 'PENDING',
+        GREATEST(now() - INTERVAL '2 days', m.first_day), NULL),
+    (3, 6,  500.00, 15.00,  515.00, 'PAID',
+        GREATEST(now() - INTERVAL '1 day', m.first_day), INTERVAL '12 minutes'),
+    (1, 1,   66.67,  2.00,   68.67, 'PENDING',   now() - INTERVAL '3 hours',    NULL),
+    (1, 3,   10.00,  2.00,   12.00, 'CANCELLED', now() - INTERVAL '2 hours',    INTERVAL '2 minutes'),
+    (2, 4,  120.00,  3.60,  123.60, 'PAID',      now() - INTERVAL '90 minutes', INTERVAL '8 minutes'),
+    (1, 2,   25.00,  2.00,   27.00, 'PENDING',   now() - INTERVAL '10 minutes', NULL)
+) AS sample (customer_id, recipient_id, amount, fee, total, status, created_at, time_to_finish);

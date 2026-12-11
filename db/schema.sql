@@ -28,6 +28,9 @@ CREATE TABLE transfers (
     status       TEXT           NOT NULL DEFAULT 'PENDING'
                                 CHECK (status IN ('PENDING', 'PAID', 'FAILED', 'CANCELLED')),
     created_at   TIMESTAMPTZ    NOT NULL DEFAULT now(),
+    status_changed_at TIMESTAMPTZ,
+    CHECK ((status = 'PENDING') = (status_changed_at IS NULL)),
+    CHECK (status_changed_at >= created_at),
     -- can only send to your own recipients
     FOREIGN KEY (customer_id, recipient_id) REFERENCES recipients (customer_id, id)
 );
